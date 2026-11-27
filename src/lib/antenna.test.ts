@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { designs, elementLengths, findDesign } from "./antenna";
+import { cutLength, designs, elementLengths, findDesign, trimAmount } from "./antenna";
 import { findCable } from "./coax";
 import { formatFeetInches, fromMeters, toHz } from "./units";
 
@@ -53,6 +53,28 @@ describe("elementLengths", () => {
     expect(quarter.lengthM).toBeCloseTo(0.25 * (299_792_458 / 146e6) * 0.66, 9);
   });
 
+  it("cuts tuned parts 5% long, and radials, counterpoises and positions exact", () => {
+    const f = toHz(146.52, "MHz");
+    const [leg] = elementLengths(design("dipole"), f, 0.95);
+    expect(leg.tuned).toBe(true);
+    expect(cutLength(leg)).toBeCloseTo(leg.lengthM * 1.05, 9);
+    const [, radials] = elementLengths(design("groundplane"), f, 0.95);
+    const [, counterpoise] = elementLengths(design("efhw"), f, 0.95);
+    const [, , tap] = elementLengths(design("jpole"), f, 0.95);
+    for (const e of [radials, counterpoise, tap]) {
+      expect(e.tuned).toBe(false);
+      expect(cutLength(e)).toBe(e.lengthM);
+    }
+  });
+
+  it("works out the trim from where the antenna actually resonates", () => {
+    // Resonating 2% low means 2% too long: take 2% off.
+    expect(trimAmount(1, 146e6, 146e6 * 0.98)).toBeCloseTo(0.02, 9);
+    // Resonating high means too short: a negative trim, so add wire.
+    expect(trimAmount(1, 146e6, 146e6 * 1.03)).toBeCloseTo(-0.03, 9);
+    expect(trimAmount(1, 146e6, 146e6)).toBe(0);
+  });
+
   it("rejects a zero frequency or factor", () => {
     expect(() => elementLengths(design("dipole"), 0, 0.95)).toThrow(RangeError);
     expect(() => elementLengths(design("dipole"), 1e6, 0)).toThrow(RangeError);
@@ -73,5 +95,7 @@ describe("formatFeetInches", () => {
     expect(formatFeetInches(0.0254 * 7.5)).toBe("7½″");
     expect(formatFeetInches(0.0254 * (32 * 12 + 10.76))).toBe("32′ 10¾″");
     expect(formatFeetInches(0.0254 * 11.97)).toBe("1′ 0″");
+    expect(formatFeetInches(0.0254 * 0.375)).toBe("⅜″");
+    expect(formatFeetInches(0.3048 + 0.0254 * 0.375)).toBe("1′ 0⅜″");
   });
 });

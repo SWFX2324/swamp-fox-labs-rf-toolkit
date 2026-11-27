@@ -20,6 +20,10 @@ export interface ElementSpec {
   count?: number;
   /** False for parts not scaled by the factor, like ground-plane radials. */
   scaled?: boolean;
+  /** True for a position rather than a length to cut, like the J-pole's feed tap. */
+  position?: boolean;
+  /** True for a row that adds up other parts (a dipole's total), so trimming advice leaves it out. */
+  sum?: boolean;
   note?: string;
 }
 
@@ -42,7 +46,7 @@ export const designs: AntennaDesign[] = [
     defaultFactor: 0.95,
     elements: [
       { name: "Each leg", fraction: 0.25, count: 2 },
-      { name: "Total length", fraction: 0.5 },
+      { name: "Total length", fraction: 0.5, sum: true },
     ],
     feed: "About 50–75 Ω (73 Ω in free space). Feed with 50 Ω coax through a 1:1 choke or balun.",
     notes: ["Raising or lowering the ends into an inverted V lowers the impedance closer to 50 Ω."],
@@ -54,7 +58,7 @@ export const designs: AntennaDesign[] = [
     defaultFactor: 0.95,
     elements: [
       { name: "Each leg", fraction: 0.5, count: 2 },
-      { name: "Total length", fraction: 1 },
+      { name: "Total length", fraction: 1, sum: true },
     ],
     feed: "Several thousand ohms at the center, not 50 Ω. Feed with ladder line to a tuner, or a quarter-wave matching section.",
     notes: [
@@ -122,7 +126,7 @@ export const designs: AntennaDesign[] = [
     elements: [
       { name: "Long element", fraction: 0.75, note: "Half-wave radiator on top of the stub" },
       { name: "Short element (stub)", fraction: 0.25 },
-      { name: "Feed tap from the bottom", fraction: 0.02, note: "Starting point; slide it for lowest SWR" },
+      { name: "Feed tap from the bottom", fraction: 0.02, note: "Starting point; slide it for lowest SWR", position: true },
     ],
     feed: "Matched to 50 Ω by where the coax taps onto the stub.",
     notes: ["Keep the gap between the elements small, about 1–2 inches on 2 m and 70 cm."],
@@ -154,6 +158,29 @@ export interface ElementLength {
   count: number;
   lengthM: number;
   note?: string;
+  /**
+   * True for a part that sets the resonance, so it's cut long and trimmed to
+   * tune. Radials, counterpoises and positions are cut to length once.
+   */
+  tuned: boolean;
+  /** True for a row that adds up other parts, left out of trimming advice. */
+  sum: boolean;
+}
+
+/** How much longer than its final length to cut a tuned part, so there's room to trim: 5%. */
+export const CUT_ALLOWANCE = 0.05;
+
+/** The length to cut a part: its final length plus the allowance when it's tuned, otherwise exact. */
+export const cutLength = (e: ElementLength): number => (e.tuned ? e.lengthM * (1 + CUT_ALLOWANCE) : e.lengthM);
+
+/**
+ * How much to take off a tuned part (negative: how much to add) when the
+ * antenna resonates at measuredHz instead of targetHz. Resonance moves inversely
+ * with length, so a part now currentM long needs to become currentM times
+ * measuredHz / targetHz.
+ */
+export function trimAmount(currentM: number, targetHz: number, measuredHz: number): number {
+  return currentM * (1 - measuredHz / targetHz);
 }
 
 /**
@@ -171,6 +198,8 @@ export function elementLengths(design: AntennaDesign, freqHz: number, factor: nu
     count: e.count ?? 1,
     lengthM: e.fraction * lambda * (e.scaled === false ? 1 : factor),
     note: e.note,
+    tuned: e.scaled !== false && !e.position,
+    sum: !!e.sum,
   }));
 }
 

@@ -54,7 +54,8 @@ export function formatFeetInches(meters: number): string {
   const feet = Math.floor(eighths / 96);
   const inches = Math.floor((eighths % 96) / 8);
   const frac = ["", "⅛", "¼", "⅜", "½", "⅝", "¾", "⅞"][eighths % 8];
-  const inchPart = `${inches}${frac}″`;
+  // Under an inch with no feet, just the fraction: "⅜″" rather than "0⅜″".
+  const inchPart = !feet && !inches && frac ? `${frac}″` : `${inches}${frac}″`;
   return feet ? `${feet}′ ${inchPart}` : inchPart;
 }
 

@@ -151,6 +151,8 @@ export const antennaGuide: FieldGuide = {
       "The coax you're cutting. Its velocity factor (how fast signal travels in it compared with free space) sets the length.",
     factor:
       "Real antennas resonate a little shorter than the free-space length because of wire thickness and nearby objects. 0.95 suits thin wire; go a little lower for thick tubing. Loops use about 1.02. For coax stubs this is the cable's velocity factor.",
+    trimFreq:
+      "After cutting to the Cut lengths, the frequency where your SWR meter or analyzer shows the lowest SWR. Lower than your target means the antenna is too long; higher means too short.",
   },
   advanced: ["factor"],
 };

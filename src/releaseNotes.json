@@ -1,6 +1,25 @@
 {
   "releases": [
     {
+      "version": "2026.11.26.3",
+      "date": "2026-11-26",
+      "notes": {
+        "feature": [
+          "Antenna Planning: the drawing is now to scale, with a 6 ft person and a scale bar, so you can see how much room an antenna needs.",
+          "Antenna Planning: a Current switch shows where the current along the wire is strongest.",
+          "Antenna Planning: flat horizontal and vertical pattern charts beside the 3D view, with the beamwidth and a readout where you point.",
+          "Antenna Planning: a cut sheet with the length to cut (5% long) and the final length; pointing at a row lights up that part of the drawing.",
+          "Antenna Planning: Trim to tune works out how much to take off or add from where your SWR is lowest.",
+          "Antenna Planning: Copy or Print the cut sheet."
+        ],
+        "fix": [
+          "Lengths under an inch now read like ⅜″ instead of 0⅜″."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.11.26.2",
       "date": "2026-11-26",
       "notes": {

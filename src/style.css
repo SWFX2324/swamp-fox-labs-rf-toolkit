@@ -306,7 +306,87 @@ button.secondary:hover { border-color: var(--accent); }
   background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
 }
 .lb-stage .antenna-diagram { margin: 0; padding: 14px 10px 8px; }
-.lb-stage .antenna-diagram svg { max-height: 280px; }
+.lb-stage .antenna-diagram svg { max-height: 340px; }
+/* The to-scale drawing: ground, ropes, breaks, the person and the scale bar. */
+.antenna-diagram { position: relative; }
+.antenna-diagram .ground { stroke: var(--muted); stroke-width: 1.5; opacity: .6; }
+.antenna-diagram .rope { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; }
+.antenna-diagram .mast { fill: none; stroke: var(--text-2); stroke-width: 4; stroke-linecap: round; opacity: .55; }
+.antenna-diagram .break { fill: none; stroke: var(--text-2); stroke-width: 1.5; stroke-linecap: round; }
+.antenna-diagram .person { fill: none; stroke: var(--text-2); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
+.antenna-diagram .person circle { fill: var(--text-2); stroke: none; }
+.antenna-diagram .person-label { fill: var(--muted); font-weight: 500; }
+.antenna-diagram .scalebar path { fill: none; stroke: var(--text-2); stroke-width: 1.5; }
+.antenna-diagram .scalebar text { fill: var(--text-2); font: 600 10px/1 var(--mono); }
+/* The current along the wire: a glowing band, pulsing like an alternating current. */
+.antenna-diagram .current { fill: var(--warning); opacity: .55; animation: current-pulse 1.6s ease-in-out infinite; }
+@keyframes current-pulse { 0%, 100% { opacity: .2; } 50% { opacity: .75; } }
+@media (prefers-reduced-motion: reduce) { .antenna-diagram .current { animation: none; } }
+.antenna-diagram.no-current .currents { display: none; }
+/* On a phone the drawing keeps a readable size and scrolls sideways in its own box. */
+@media (max-width: 600px) {
+  .antenna-diagram > [data-out="diagram"] { overflow-x: auto; overscroll-behavior-x: contain; padding-top: 30px; }
+  .antenna-diagram [data-out="diagram"] svg { min-width: 560px; max-height: none; }
+}
+.current-toggle {
+  position: absolute; z-index: 1; top: 10px; left: 10px; padding: 4px 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
+  border: 1px solid var(--border); background: var(--card); color: var(--text-2);
+}
+.current-toggle[aria-pressed="true"] { background: color-mix(in srgb, var(--warning) 22%, var(--card)); border-color: var(--warning); color: var(--text); }
+/* A part lit up from the cut sheet (and the row lit up from the drawing). */
+.antenna-diagram [data-el].hl { stroke: var(--accent); }
+.antenna-diagram .len[data-el].hl rect { stroke: var(--accent); stroke-width: 2; }
+.antenna-diagram .coax-body[data-el].hl { stroke: var(--accent); stroke-width: 2.5; }
+.cut-sheet tr.hl td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+/* The flat pattern charts under the 3D view. */
+.polar-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.polar-charts[hidden] { display: none; }
+.polar { margin: 0; background: var(--card-2); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.polar svg { display: block; width: 100%; max-width: 260px; margin: 0 auto; touch-action: none; }
+.polar figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 12px; color: var(--text-2); justify-content: center; text-align: center; }
+.polar figcaption b { color: var(--text); font-size: 13px; }
+.polar-stat { width: 100%; font-family: var(--mono); color: var(--text); }
+.polar-ring { fill: none; stroke: var(--border); stroke-width: 1; }
+.polar-spoke { stroke: var(--grid-line); stroke-width: 1; }
+.polar-tick { fill: var(--muted); font: 9px/1 var(--mono); }
+.polar-earth { fill: color-mix(in srgb, var(--muted) 14%, transparent); }
+.polar-curve { fill: color-mix(in srgb, var(--accent) 22%, transparent); stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.polar-antenna { stroke: var(--text); stroke-width: 3; stroke-linecap: round; }
+.polar-antenna-dot { fill: var(--text); }
+.polar-cursor { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 3 3; }
+.polar-dot { fill: var(--warning); stroke: var(--card); stroke-width: 1.5; }
+.polar-read { fill: var(--text); font: 600 10px/1 var(--mono); }
+@media (max-width: 420px) { .polar-charts { grid-template-columns: minmax(0, 1fr); } }
+/* The cut sheet and the trim helper in the right pane. */
+.cut-sheet th { font-size: 11px; font-weight: 600; color: var(--muted); text-align: left; padding-bottom: 4px; }
+.cut-sheet th.num { text-align: right; }
+.cut-sheet td { vertical-align: top; }
+.cut-sheet .cut-part { font-size: 13px; }
+.cut-sub { display: block; font-size: 11px; color: var(--muted); font-family: system-ui, sans-serif; white-space: normal; }
+.cut-note { margin: 8px 0 0; }
+.cut-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.cut-actions button { display: inline-flex; align-items: center; gap: 6px; }
+.cut-actions svg { width: 15px; height: 15px; }
+.trim-list { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13px; }
+.trim-list b { margin-right: 4px; }
+.trim-hint { color: var(--muted); font-size: 12px; }
+/* Print: only the cut sheet page, in dark ink on white. */
+.print-sheet { display: none; }
+@media print {
+  body > *:not(.print-sheet) { display: none !important; }
+  body { background: #fff; }
+  .print-sheet {
+    display: block; color: #111; font: 12pt/1.4 system-ui, sans-serif;
+    --text: #111; --text-2: #333; --muted: #666; --card: #fff; --card-2: #fff; --border: #bbb; --grid-line: #ddd; --accent: #1f6bc4;
+  }
+  .print-sheet h1 { font-size: 18pt; margin: 0 0 10px; }
+  .print-sheet .antenna-diagram { background: #fff; border: 1px solid #ccc; }
+  .print-sheet .antenna-diagram svg { max-height: none; }
+  .print-sheet .grid { display: none; }
+  .print-table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  .print-table th, .print-table td { border-bottom: 1px solid #ccc; padding: 6px 4px; text-align: left; }
+  .print-foot { color: #666; font-size: 9pt; margin-top: 18px; }
+}
 .lb-stage .pattern-note { margin: 0; text-align: center; }
 /* The 3D pattern: a canvas you can turn, with its color key under it. */
 .pattern3d { position: relative; background: var(--card-2); border-radius: 10px; padding: 8px; }
