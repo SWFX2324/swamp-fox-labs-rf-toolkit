@@ -534,6 +534,28 @@ button.secondary:hover { border-color: var(--accent); }
 .ss-readout.s-marginal .ss-rating { fill: #f2b544; }
 .ss-readout.s-fail .ss-rating { fill: #ff6b6b; }
 .ss-readout.s-fail .ss-big { fill: #ff8a8a; }
+/* Terminal Pointing pictures, in the satellite scene's style */
+.pointing-scene { display: grid; gap: 6px; margin-bottom: 12px; }
+.pointing-scene .sp { border-radius: 10px; }
+.sp-face { fill: #050a08; fill-opacity: .45; stroke: #b6c79c; stroke-opacity: .5; stroke-width: 1.4; }
+.sp-tick { stroke: #b6c79c; stroke-opacity: .45; stroke-width: 1; }
+.sp-tick.major { stroke-opacity: .85; stroke-width: 1.6; }
+.sp-num { fill: #b6c79c; fill-opacity: .8; font: 500 9.5px/1 var(--mono); }
+.sp-cardinal { fill: #e4ead9; font: 700 14px/1 var(--mono); }
+.sp-cardinal.north { fill: #ff8a8a; }
+.sp-sweep { fill: #3fd0b6; fill-opacity: .12; stroke: #3fd0b6; stroke-opacity: .5; stroke-width: 1; }
+.sp-mag { stroke: #f2b544; stroke-width: 3; stroke-linecap: round; }
+.sp-mag-text { fill: #f2b544; font: 700 9px/1 var(--mono); letter-spacing: .06em; }
+.sp-hub { fill: #f4f7fa; }
+.sp-beam { stroke: #3fd0b6; fill: none; stroke-linecap: round; }
+.sp-beam.marginal, .sp-end.marginal { stroke: #f2b544; fill: #f2b544; }
+.sp-beam.fail, .sp-end.fail { stroke: #ff6b6b; fill: #ff6b6b; }
+.sp-end { fill: #3fd0b6; }
+.sp-horizon { stroke: #b6c79c; stroke-opacity: .55; stroke-width: 1.2; stroke-dasharray: 4 5; }
+.sp-angle { fill: none; stroke: #e4ead9; stroke-width: 1.4; }
+.sp-angle-text { fill: #e4ead9; font: 700 12px/1 var(--mono); }
+.sp-below { fill: #ff8a8a; font: 700 13px/1 var(--mono); letter-spacing: .1em; }
+.ss-big.sp-fail { fill: #ff8a8a; }
 
 /* Too narrow for the picture without overlaps: the budget list below has every number. */
 @container (max-width: 300px) {
@@ -657,19 +679,6 @@ main:has(.converter) { max-width: none; }
 .leaflet-container .bearing-line { stroke: var(--accent); stroke-width: 3; fill: none; }
 .sat-pointing .tiles { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
 .sat-pointing .tile .sub { white-space: normal; }
-.pointing-diagram { background: var(--card-2); border-radius: 10px; padding: 8px 6px 2px; margin-bottom: 12px; }
-.pointing-diagram svg { display: block; width: 100%; height: auto; max-height: 220px; }
-.pointing-diagram .rose { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
-.pointing-diagram .tick { stroke: var(--muted); stroke-width: 1; }
-.pointing-diagram .cardinal { fill: var(--text-2); font: 600 10px/1 system-ui, sans-serif; }
-.pointing-diagram .az-line, .pointing-diagram .el-line { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; }
-.pointing-diagram .arrowhead { fill: var(--accent); }
-.pointing-diagram .hub { fill: var(--text); }
-.pointing-diagram .mag-north { stroke: var(--critical); stroke-width: 2.5; stroke-linecap: round; }
-.pointing-diagram .quadrant { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
-.pointing-diagram .caption { fill: var(--text); font: 600 12px/1 var(--mono); }
-.legend-line { margin: 2px 0 4px 8px; font-size: 11px; color: var(--text-2); display: flex; align-items: center; gap: 6px; }
-.legend-line .sw-mag { width: 14px; border-top: 2.5px solid var(--critical); display: inline-block; }
 .notes.steps { padding-left: 20px; }
 
 /* ------------------------------------------------------------ terrain */

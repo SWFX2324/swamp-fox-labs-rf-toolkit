@@ -68,7 +68,7 @@ const fmt = (v: number, digits = 1) =>
   `${v < 0 ? "−" : ""}${Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 
 /** Fixed pseudo-random stars, so the sky doesn't shimmer between redraws. */
-function stars(w: number, h: number, n: number): string {
+export function stars(w: number, h: number, n: number): string {
   let seed = 7;
   // A simple repeatable random number from 0 to 1 (the same sequence every time).
   const rnd = () => {
@@ -86,7 +86,7 @@ function stars(w: number, h: number, n: number): string {
 }
 
 /** A ridge line across the frame: points as fractions of the width, heights in px above `base`. */
-function ridge(w: number, base: number, bottom: number, pts: [number, number][]): string {
+export function ridge(w: number, base: number, bottom: number, pts: [number, number][]): string {
   const p = pts.map(([fx, hy]) => [fx * w, base - hy] as const);
   let d = `M0 ${bottom} L0 ${p[0][1]}`;
   for (let i = 1; i < p.length; i++) {
@@ -100,7 +100,7 @@ function ridge(w: number, base: number, bottom: number, pts: [number, number][])
 }
 
 /** Feed point of a dish drawn by `reflector`: 60 units in front of its center, after the tilt. */
-const feedPoint = (x: number, y: number, s: number, tilt: number, lift: number): Pt => {
+export const feedPoint = (x: number, y: number, s: number, tilt: number, lift: number): Pt => {
   const rad = (tilt * Math.PI) / 180;
   return { x: x + 60 * Math.sin(rad) * s, y: y - lift * s - 60 * Math.cos(rad) * s };
 };
@@ -121,7 +121,7 @@ function reflector(tilt: number, big: boolean): string {
 }
 
 /** A small portable terminal: a dish on a tripod, its transit case beside it. */
-function terminal(x: number, y: number, s: number, tilt: number): string {
+export function terminal(x: number, y: number, s: number, tilt: number): string {
   return `
   <g class="ss-term" transform="translate(${x} ${y}) scale(${s})">
     <ellipse class="ss-shadow" cx="10" cy="74" rx="62" ry="7"/>
@@ -154,7 +154,7 @@ function gateway(x: number, y: number, s: number, tilt: number): string {
 }
 
 /** A geostationary communications satellite: bus, two solar wings, a dish toward Earth. */
-function satellite(x: number, y: number, s: number): string {
+export function satellite(x: number, y: number, s: number): string {
   // The grid lines of one solar wing, starting at x0.
   const cells = (x0: number) => {
     let g = "";

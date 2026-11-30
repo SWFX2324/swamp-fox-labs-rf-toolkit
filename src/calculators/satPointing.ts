@@ -7,6 +7,7 @@ import { locateButton, locateMe } from "./locate";
 import { satPointingGuide } from "./helpText";
 import * as L from "leaflet";
 import { terminalMarker } from "./terminalIcon";
+import { pointingScene } from "./pointingScene";
 import { type ClearControl, addClearControl, createMap, showDefaultView } from "./mapKit";
 import { PANE_ICONS, moveModeBar, pane, setupMapFirst, sideToggles } from "./mapFirst";
 import type { Calculator } from ".";
@@ -73,7 +74,7 @@ const template = `
       <p class="callout" data-out="warn" hidden></p>
       <p class="note" data-out="empty">Enter your location and the satellite's orbital slot.</p>
       <div data-out="results" hidden>
-        <div class="pointing-diagram" data-out="diagram"></div>
+        <div class="pointing-scene" data-out="diagram"></div>
         <div class="tiles">
           <div class="tile"><span class="label">Azimuth (true)</span><span class="value" data-out="azTrue"></span><span class="sub" data-out="azTrueSub"></span></div>
           <div class="tile"><span class="label">Azimuth (compass)</span><span class="value" data-out="azMag"></span><span class="sub" data-out="azMagSub"></span></div>
@@ -114,60 +115,6 @@ const fmt = (v: number, digits = 1) =>
 const angle = (v: number) => `${fmt(v)}°`;
 /** An angle with a plus or minus sign in front, for the feed skew. */
 const signedAngle = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${fmt(Math.abs(v))}°`;
-
-/** Compass rose with the azimuth, and a quarter circle with the elevation. */
-function drawPointing(azTrue: number, declination: number, elevation: number): string {
-  const cx = 80;
-  const cy = 80;
-  const r = 62;
-  // The point at a bearing and distance from the rose's center (0° at the top, clockwise).
-  const at = (bearing: number, radius: number) => {
-    const a = ((bearing - 90) * Math.PI) / 180;
-    return [cx + radius * Math.cos(a), cy + radius * Math.sin(a)];
-  };
-  const [ax, ay] = at(azTrue, r - 6);
-  const [mx, my] = at(declination, r + 2);
-  const [mx2, my2] = at(declination, r - 10);
-  const ticks = Array.from({ length: 36 }, (_, i) => {
-    const [x1, y1] = at(i * 10, r);
-    const [x2, y2] = at(i * 10, i % 9 === 0 ? r - 9 : r - 4);
-    return `<line class="tick" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
-  }).join("");
-  const letters = (["N", "E", "S", "W"] as const)
-    .map((l, i) => {
-      const [x, y] = at(i * 90, r - 18);
-      return `<text class="cardinal" x="${x}" y="${y + 4}" text-anchor="middle">${l}</text>`;
-    })
-    .join("");
-
-  // Elevation quadrant: horizon along the bottom, zenith straight up.
-  const ex = 200;
-  const ey = 142;
-  const er = 110;
-  const elClamped = Math.max(0, Math.min(90, elevation));
-  const ea = (elClamped * Math.PI) / 180;
-  const [px, py] = [ex + er * Math.cos(ea), ey - er * Math.sin(ea)];
-  return `
-    <svg viewBox="0 0 330 160" role="img" aria-label="Azimuth on a compass and elevation above the horizon">
-      <circle class="rose" cx="${cx}" cy="${cy}" r="${r}"/>
-      ${ticks}${letters}
-      <line class="mag-north" x1="${mx2}" y1="${my2}" x2="${mx}" y2="${my}"/>
-      <line class="az-line" x1="${cx}" y1="${cy}" x2="${ax}" y2="${ay}" marker-end="url(#satArrow)"/>
-      <circle class="hub" cx="${cx}" cy="${cy}" r="3"/>
-      <text class="caption" x="${cx}" y="156" text-anchor="middle">${angle(azTrue)} true</text>
-
-      <path class="quadrant" d="M${ex} ${ey} H${ex + er} A${er} ${er} 0 0 0 ${ex} ${ey - er} Z"/>
-      <line class="el-line" x1="${ex}" y1="${ey}" x2="${px}" y2="${py}" marker-end="url(#satArrow)"/>
-      <text class="cardinal" x="${ex + er - 4}" y="${ey - 5}" text-anchor="end">horizon</text>
-      <text class="caption" x="${ex + 55}" y="156" text-anchor="middle">${angle(elevation)} up</text>
-      <defs>
-        <marker id="satArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path class="arrowhead" d="M0 0 L10 5 L0 10 z"/>
-        </marker>
-      </defs>
-    </svg>
-    <p class="legend-line"><span class="sw-mag"></span> magnetic north (${fmt(Math.abs(declination))}° ${declination >= 0 ? "E" : "W"})</p>`;
-}
 
 export const satPointingCalculator: Calculator = {
   id: "sat",
@@ -312,7 +259,7 @@ export const satPointingCalculator: Calculator = {
         warn.hidden = false;
       }
 
-      out("diagram").innerHTML = drawPointing(look.azimuthTrue, declination, look.elevation);
+      out("diagram").innerHTML = pointingScene({ azTrue: look.azimuthTrue, azMag, declination, elevation: look.elevation, point: compassPoint(look.azimuthTrue) });
       out("azTrue").textContent = angle(look.azimuthTrue);
       out("azTrueSub").textContent = `${compassPoint(look.azimuthTrue)} · from true north`;
       out("azMag").textContent = angle(azMag);

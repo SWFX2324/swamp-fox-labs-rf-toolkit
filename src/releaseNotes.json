@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "2026.11.29.1",
+      "date": "2026-11-29",
+      "notes": {
+        "feature": [
+          "Terminal Pointing: a new compass dial with true and compass azimuth and magnetic north, and a side view with the dish tilted to the elevation."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.11.26.3",
       "date": "2026-11-26",
       "notes": {
