@@ -104,8 +104,6 @@ export const linkBudgetGuide: FieldGuide = {
 export const meshGuide: FieldGuide = {
   help: {
     freq: shared.freq,
-    mode: shared.mode,
-    voiceQuality: shared.voiceQuality,
     power: shared.power,
     gain: shared.gain,
     cable: `Cable, connector and adapter loss at each node. ${shared.otherLoss}`,
