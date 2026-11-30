@@ -272,6 +272,116 @@ function vertical([radiator, radials]: ElementLength[], fiveEighths: boolean): D
   return { body, s };
 }
 
+/** An inverted V, to scale: two legs sloping down 45° from a mast-top feed, the ends roped to stakes. */
+function invertedV([leg, total, span]: ElementLength[]): Drawn {
+  const c = Math.SQRT1_2;
+  const s = Math.min((W - 140) / (2 * leg.lengthM * c), (GY - 120) / (leg.lengthM * c));
+  const cx = W / 2;
+  const top = 64;
+  const drop = leg.lengthM * c * s;
+  const reach = leg.lengthM * c * s;
+  const L: Pt = [cx - 6 - reach, top + drop];
+  const R: Pt = [cx + 6 + reach, top + drop];
+  const amp = (u: number) => Math.sin((Math.PI / 2) * (1 - u));
+  const body = [
+    `<g class="currents">${band([cx - 6, top], L, amp)}${band([cx + 6, top], R, amp)}</g>`,
+    rope(L, [Math.max(4, L[0] - 24), GY]),
+    rope(R, [Math.min(W - 4, R[0] + 24), GY]),
+    downTo(cx, top + 6, "mast"),
+    wire([cx - 6, top], L, 0),
+    wire([cx + 6, top], R, 0),
+    insulator(L),
+    insulator(R),
+    feed([cx, top], 16, 10),
+    tag((cx + R[0]) / 2 + 30, (top + R[1]) / 2 - 10, leg.lengthM, "start", "", 0),
+    tag((cx + L[0]) / 2 - 30, (top + L[1]) / 2 - 10, leg.lengthM, "end", "", 0),
+    part(cx, top - 26, "Feed point", "middle", [cx, top - 20, cx, top - 6]),
+    part(cx - 22, top + drop / 2 + 20, "90°", "end"),
+    dim([L[0], L[1] + 26], [R[0], R[1] + 26]),
+    tag(cx - (R[0] - L[0]) / 4, L[1] + 26, span.lengthM, "middle", "Span", 2),
+    tag(cx + (R[0] - L[0]) / 4, L[1] + 26, total.lengthM, "middle", "Total", 1),
+    part(cx + 10, GY - 8, "Mast, coax along it", "start"),
+    person(36, s, GY - 60),
+  ].join("");
+  return { body, s };
+}
+
+/** A sloping long wire at 30°, to scale: low end at the radio, high end at a support; terminated or not. */
+function sloper([wireLen, cp]: ElementLength[], terminated: boolean): Drawn {
+  const slope = (30 * Math.PI) / 180;
+  const dx = wireLen.lengthM * Math.cos(slope);
+  const dy = wireLen.lengthM * Math.sin(slope);
+  const s = Math.min((W - 170) / (dx + cp.lengthM * 0.4), (GY - 70) / dy);
+  const box: Pt = [90 + cp.lengthM * 0.4 * s, GY - 14];
+  const low: Pt = [box[0] + 16, GY - 22];
+  const high: Pt = [low[0] + dx * s, low[1] - dy * s];
+  const cpEnd: Pt = [box[0] - cp.lengthM * s, GY - 2];
+  const amp = terminated ? () => 0.7 : (u: number) => Math.abs(Math.sin(2 * Math.PI * (1 - u)));
+  const resTop = high[1];
+  const body = [
+    `<g class="currents">${band(low, high, amp)}</g>`,
+    `<path class="mast" d="M${(high[0] + 18).toFixed(1)} ${(high[1] - 18).toFixed(1)} V${GY}"/>`,
+    rope(high, [high[0] + 18, high[1] - 4]),
+    wire(low, high, 0),
+    insulator(high),
+    terminated
+      ? `<rect class="feed" x="${(high[0] + 2).toFixed(1)}" y="${(resTop + 10).toFixed(1)}" width="10" height="22" rx="2"/>` +
+        `<path class="wire" d="M${high[0].toFixed(1)} ${(high[1] + 4).toFixed(1)} V${(resTop + 10).toFixed(1)} M${(high[0] + 7).toFixed(1)} ${(resTop + 32).toFixed(1)} V${GY}"/>` +
+        part(high[0] + 26, resTop + 26, "600 Ω resistor", "start") +
+        part(high[0] - 8, GY - 8, "To ground stake", "end")
+      : "",
+    wire([box[0] - 12, GY - 4], cpEnd, 1),
+    `<rect class="feed" x="${(box[0] - 18).toFixed(1)}" y="${(box[1] - 12).toFixed(1)}" width="36" height="22" rx="4"/>`,
+    `<text class="feed-text" x="${box[0].toFixed(1)}" y="${(box[1] + 3).toFixed(1)}" text-anchor="middle">${terminated ? "9:1" : "Tuner"}</text>`,
+    tag((low[0] + high[0]) / 2 - 20, (low[1] + high[1]) / 2 - 26, wireLen.lengthM, "end", "Wire", 0),
+    tag(Math.max(cpEnd[0], 30), GY + 18, cp.lengthM, "start", "Counterpoise", 1),
+    part(high[0] + 26, (resTop + GY) / 2 + 20, "Tree or mast", "start"),
+    terminated ? part((low[0] + high[0]) / 2 + 20, (low[1] + high[1]) / 2 + 26, "Strongest toward the high end →", "start") : "",
+    person(low[0] + dx * s * 0.45, s, GY - 40),
+  ].join("");
+  return { body, s };
+}
+
+/** The Jungle 292, to scale: hung by a rope from the top insulator, three radials sloping down 45° to insulators and ropes. */
+function jungle292([radiator, radials]: ElementLength[]): Drawn {
+  const droop = (45 * Math.PI) / 180;
+  const rx = radials.lengthM * Math.cos(droop);
+  const ry = radials.lengthM * Math.sin(droop);
+  const s = Math.min((W - 260) / (2 * rx), (GY - 100) / (radiator.lengthM + ry));
+  const cx = W / 2 + 40;
+  const top: Pt = [cx, 40];
+  const base = top[1] + radiator.lengthM * s;
+  const left: Pt = [cx - rx * s, base + ry * s];
+  const right: Pt = [cx + rx * s, base + ry * s];
+  const back: Pt = [cx + rx * s * 0.25, base + ry * s * 0.55];
+  const amp = (u: number) => Math.sin((Math.PI / 2) * (1 - u));
+  const body = [
+    `<g class="currents">${band([cx, base], top, amp)}${band([cx, base], left, amp, 9)}${band([cx, base], right, amp, 9)}</g>`,
+    rope(top, [cx, 4]),
+    `<path class="radial back" d="M${cx} ${base.toFixed(1)} L${back[0].toFixed(1)} ${back[1].toFixed(1)}"/>`,
+    rope(left, [Math.max(4, left[0] - 24), GY]),
+    rope(right, [Math.min(W - 4, right[0] + 24), GY]),
+    downTo(cx, base + 6, "coax"),
+    wire([cx, base], top, 0),
+    wire([cx, base], left, 1),
+    wire([cx, base], right, 1),
+    insulator(top),
+    insulator(left),
+    insulator(right),
+    feed([cx, base], 14, 9),
+    dim([cx + 46, top[1]], [cx + 46, base]),
+    tag(cx + 56, (top[1] + base) / 2, radiator.lengthM, "start", "", 0),
+    part(cx - 10, top[1] + 24, "Radiator", "end"),
+    part(cx + 10, 14, "Rope to a limb", "start"),
+    part(cx - 16, base - 4, "Feed point", "end"),
+    tag(left[0], left[1] + 22, radials.lengthM, "middle", "", 1),
+    part(right[0] + 10, right[1] - 8, `Radials ×${radials.count}`, "start"),
+    part(cx + 8, GY - 8, "Coax to radio", "start"),
+    person(40, s, GY - 40),
+  ].join("");
+  return { body, s };
+}
+
 /** A full-wave loop, to scale, both as a square (a quad) and as a triangle (a delta), side by side. */
 function loop([total, square, triangle]: ElementLength[]): Drawn {
   const q = square.lengthM;
@@ -377,6 +487,10 @@ function coaxStub([quarter, half]: ElementLength[]): Drawn {
 export function drawAntenna(designId: string, lengths: ElementLength[]): string {
   const drawn =
     designId === "dipole" ? dipole(lengths, false)
+    : designId === "invertedv" ? invertedV(lengths)
+    : designId === "sloper-terminated" ? sloper(lengths, true)
+    : designId === "sloper-tuner" ? sloper(lengths, false)
+    : designId === "jungle292" ? jungle292(lengths)
     : designId === "fullwave" ? dipole(lengths, true)
     : designId === "efhw" ? efhw(lengths)
     : designId === "groundplane" ? vertical(lengths, false)
@@ -387,7 +501,12 @@ export function drawAntenna(designId: string, lengths: ElementLength[]): string 
     : undefined;
   if (!drawn) return "";
   const upright = designId === "groundplane" || designId === "fiveeighths" || designId === "jpole" || designId === "loop";
-  const note = designId === "coaxstub" ? "To scale" : upright ? "To scale · mast height not shown" : "To scale · height above ground not shown";
+  const note =
+    designId === "coaxstub" ? "To scale"
+    : designId.startsWith("sloper") ? "To scale at a 30° slope"
+    : designId === "invertedv" ? "To scale · mast height not shown"
+    : upright ? "To scale · mast height not shown"
+    : "To scale · height above ground not shown";
   return `
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Drawing of the antenna to scale, with its parts and lengths">
       <defs>

@@ -22,6 +22,10 @@ const ANTENNA_POSE: Record<string, PatternScene["antenna"]> = {
   fullwave: "horizontal",
   efhw: "horizontal",
   groundplane: "ground",
+  jungle292: "ground",
+  invertedv: "horizontal",
+  "sloper-terminated": "horizontal",
+  "sloper-tuner": "horizontal",
   fiveeighths: "ground",
   jpole: "vertical",
   loop: "loop",
@@ -53,7 +57,7 @@ const template = `
         <label data-show="cable">Coax
           <select name="cable">${cables.map((c) => `<option value="${c.id}">${c.name} (VF ${c.vf.toFixed(2)})</option>`).join("")}</select>
         </label>
-        <label><span data-out="factorLabel"></span>
+        <label data-out="factorField"><span data-out="factorLabel"></span>
           <input name="factor" type="number" inputmode="decimal" step="0.01" min="0.5" max="1.1" />
         </label>
       </div>
@@ -90,7 +94,7 @@ const template = `
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" data-out="trimCard">
       <div class="card-head"><h2 class="with-icon">${PANE_ICONS.swr}Trim to tune</h2></div>
       <div class="fields">
         <label>Lowest SWR at
@@ -231,6 +235,10 @@ export const antennaLengthCalculator: Calculator = {
       out("factorLabel").textContent = design.factorLabel;
       out("trimUnit").textContent = unit;
       currentBtn.hidden = isStub;
+      // Designs cut to exact lengths (long wires with a tuner or a resistor) have no factor and nothing to trim.
+      const anyTuned = design.elements.some((e) => e.scaled !== false && !e.position);
+      out("factorField").hidden = !anyTuned;
+      out("trimCard").hidden = !anyTuned;
 
       const mhz = freqHz / 1e6;
       for (const chip of form.querySelectorAll<HTMLButtonElement>(".chip")) {

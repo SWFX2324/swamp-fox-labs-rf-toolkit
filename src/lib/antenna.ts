@@ -52,6 +52,29 @@ export const designs: AntennaDesign[] = [
     notes: ["Raising or lowering the ends into an inverted V lowers the impedance closer to 50 Ω."],
   },
   {
+    id: "invertedv",
+    name: "Inverted V",
+    factorLabel: "Shortening factor",
+    defaultFactor: 0.95,
+    elements: [
+      { name: "Each leg", fraction: 0.25, count: 2 },
+      { name: "Total length", fraction: 0.5, sum: true },
+      {
+        name: "Span between the ends",
+        fraction: 0.5 * Math.SQRT1_2,
+        position: true,
+        note: "With a 90° angle at the top; where the end ropes tie off",
+      },
+    ],
+    feed: "About 50 Ω with a 90–120° angle at the top. Feed with 50 Ω coax through a 1:1 choke or balun.",
+    notes: [
+      "A half-wave dipole hung from one support at the center, with the legs sloping down.",
+      "Ends close to the ground lower the resonance, so it often trims a little shorter than a flat dipole.",
+      "Radiates more evenly all round than a flat dipole, with less of a dip off the wire ends.",
+      "Keep the ends out of reach: they carry high voltage when you transmit.",
+    ],
+  },
+  {
     id: "fullwave",
     name: "Full-wave dipole",
     factorLabel: "Shortening factor",
@@ -82,6 +105,40 @@ export const designs: AntennaDesign[] = [
     ],
   },
   {
+    id: "sloper-terminated",
+    name: "Sloping long wire, terminated",
+    factorLabel: "Shortening factor",
+    defaultFactor: 1,
+    elements: [
+      { name: "Wire", fraction: 1, scaled: false, note: "One wavelength or more; longer narrows the beam and adds gain" },
+      { name: "Counterpoise at the radio", fraction: 0.25, scaled: false, note: "Laid on the ground under the low end" },
+    ],
+    feed: "About 400–600 Ω, nearly the same across a wide band. Feed through a tuner or a 9:1 unun to coax.",
+    notes: [
+      "The high end ties to a tree or mast through a resistor of about 600 Ω, with a wire from the resistor down to a ground stake.",
+      "Use a non-inductive resistor rated for at least half your transmit power: much of the power ends up heating it.",
+      "Signal goes mostly along the wire toward the high end. Point it at the station you want to reach.",
+      "Slope it about 30–45°. Length isn't critical, so there's nothing to trim.",
+    ],
+  },
+  {
+    id: "sloper-tuner",
+    name: "Sloping long wire, with tuner",
+    factorLabel: "Shortening factor",
+    defaultFactor: 1,
+    elements: [
+      { name: "Wire", fraction: 1, scaled: false, note: "One wavelength; the tuner takes up the difference" },
+      { name: "Counterpoise at the radio", fraction: 0.25, scaled: false, note: "Laid on the ground under the low end" },
+    ],
+    feed: "High and changing with frequency at the fed end. Feed through a tuner at the wire, or a 9:1 unun to coax and a tuner.",
+    notes: [
+      "The high end ties to a tree or mast through an insulator; the low end comes down to the tuner by the radio.",
+      "Radiates in four lobes at about 55° from the wire, two each way, not toward one end.",
+      "Near whole multiples of a half wave the fed end is thousands of ohms, which many tuners can't match. If yours won't, add or take off about a tenth of the wire.",
+      "Slope it about 30–45°. The counterpoise matters: without it the coax shield and the radio become part of the antenna.",
+    ],
+  },
+  {
     id: "groundplane",
     name: "Quarter-wave ground plane",
     factorLabel: "Shortening factor",
@@ -92,6 +149,22 @@ export const designs: AntennaDesign[] = [
     ],
     feed: "About 36 Ω with flat radials, close to 50 Ω with radials drooped 30–45°.",
     notes: ["Radials are cut to a full quarter wave (246/f ft), about 5% longer than the radiator."],
+  },
+  {
+    id: "jungle292",
+    name: "Jungle 292",
+    factorLabel: "Shortening factor",
+    defaultFactor: 0.95,
+    elements: [
+      { name: "Radiator", fraction: 0.25 },
+      { name: "Radials", fraction: 0.25, count: 3, scaled: false },
+    ],
+    feed: "About 50 Ω with the radials drooped about 45°. Coax center to the radiator, shield to all three radials.",
+    notes: [
+      "A wire ground plane hung from a tree limb or pole: rope to an insulator at the top, the radiator down to the feed, and three radials sloping out and down.",
+      "Space the radials evenly, about 120° apart, and tie each off with rope through an insulator.",
+      "Hang it as high as you can, clear of brush. Run the coax away from the radials.",
+    ],
   },
   {
     id: "fiveeighths",

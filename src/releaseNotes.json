@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "2026.11.30.3",
+      "date": "2026-11-30",
+      "notes": {
+        "feature": [
+          "Antenna: Inverted V, cut like a dipole from one center support, with the span between the ends for placing the stakes.",
+          "Antenna: sloping long wire, terminated (a resistor at the high end, strongest toward that end) or with a tuner (both ways). Exact lengths, nothing to trim.",
+          "Antenna: Jungle 292, a wire ground plane hung from a tree with three drooping radials."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.11.30.2",
       "date": "2026-11-30",
       "notes": {

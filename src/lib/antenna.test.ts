@@ -9,6 +9,35 @@ const feet = (m: number) => fromMeters(m, "ft");
 const ARRL_WIRE = 468 / 491.8;
 const ARRL_LOOP = 1005 / 983.6;
 
+describe("field antennas", () => {
+  it("cuts an inverted V like a dipole, with the span at a 90° top", () => {
+    const f = toHz(7.15, "MHz");
+    const [leg, total, span] = elementLengths(design("invertedv"), f, 0.95);
+    const [dLeg] = elementLengths(design("dipole"), f, 0.95);
+    expect(leg.lengthM).toBeCloseTo(dLeg.lengthM, 9);
+    expect(total.sum).toBe(true);
+    expect(span.tuned).toBe(false);
+    expect(span.lengthM).toBeCloseTo(2 * leg.lengthM * Math.SQRT1_2, 9);
+  });
+
+  it("cuts long wires to exact lengths with nothing to trim", () => {
+    for (const id of ["sloper-terminated", "sloper-tuner"]) {
+      const [wire, cp] = elementLengths(design(id), toHz(10, "MHz"), 0.5);
+      expect(wire.lengthM).toBeCloseTo(29.98, 1);
+      expect(cp.lengthM).toBeCloseTo(7.49, 1);
+      expect(wire.tuned || cp.tuned).toBe(false);
+    }
+  });
+
+  it("gives the Jungle 292 a ground plane radiator and three radials", () => {
+    const f = toHz(50, "MHz");
+    const [radiator, radials] = elementLengths(design("jungle292"), f, ARRL_WIRE);
+    expect(feet(radiator.lengthM)).toBeCloseTo(234 / 50, 2);
+    expect(radials.count).toBe(3);
+    expect(radials.tuned).toBe(false);
+  });
+});
+
 describe("elementLengths", () => {
   it("matches 468/f for a half-wave dipole", () => {
     const [leg, total] = elementLengths(design("dipole"), toHz(14.2, "MHz"), ARRL_WIRE);

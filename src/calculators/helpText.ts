@@ -163,7 +163,8 @@ export const coverageGuide: FieldGuide = {
 export const antennaGuide: FieldGuide = {
   help: {
     freq: "The frequency you want the antenna to work on. Pick a band below for a common one.",
-    design: "The kind of antenna you're building. The drawing and feed notes below change with it.",
+    design:
+      "The kind of antenna you're building. The drawing and feed notes below change with it. Inverted V: a dipole hung from one center support with the legs sloping down. Sloping long wire: a wire a wavelength or more from a high support down to the radio; terminated with a resistor it points toward the high end, with a tuner it radiates both ways. Jungle 292: a wire ground plane hung from a tree, with three drooping radials.",
     cable:
       "The coax you're cutting. Its velocity factor (how fast signal travels in it compared with free space) sets the length.",
     factor:

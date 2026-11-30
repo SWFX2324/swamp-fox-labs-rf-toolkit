@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pattern3d, toDb, wireField } from "./antennaPattern";
+import { pattern3d, segmentsField, toDb, wireField } from "./antennaPattern";
 
 describe("wire patterns", () => {
   it("a half-wave dipole peaks broadside with nulls off its ends", () => {
@@ -33,9 +33,33 @@ describe("pattern3d", () => {
   });
 });
 
+describe("segmentsField", () => {
+  it("matches the dipole formula for a straight half wave", () => {
+    const dipole = [{ a: [-0.25, 0, 0] as [number, number, number], b: [0.25, 0, 0] as [number, number, number], current: (u: number): [number, number] => [Math.sin(Math.PI * Math.min(u, 1 - u)), 0] }];
+    const ratio = segmentsField(dipole, 90, 90, 400) / wireField(0.5, 90);
+    for (const a of [30, 50, 70]) expect(segmentsField(dipole, 90, 90 - a, 400) / wireField(0.5, 90 - a)).toBeCloseTo(ratio, 2);
+  });
+
+  it("an inverted V fills in the dipole's end nulls", () => {
+    const v = pattern3d("invertedv")!;
+    expect(v(90, 0) / v(90, 90)).toBeGreaterThan(0.2);
+  });
+
+  it("a terminated long wire points toward its far end; one with a tuner doesn't", () => {
+    const peakToward = (id: string, sign: number) => {
+      const f = pattern3d(id)!;
+      let m = 0;
+      for (let p = sign > 0 ? -89 : 91; p < (sign > 0 ? 90 : 270); p++) m = Math.max(m, f(90, p));
+      return m;
+    };
+    expect(peakToward("sloper-terminated", 1) / peakToward("sloper-terminated", -1)).toBeGreaterThan(3);
+    expect(peakToward("sloper-tuner", 1) / peakToward("sloper-tuner", -1)).toBeCloseTo(1, 1);
+  });
+});
+
 describe("every design", () => {
   it("has a 3D pattern except the coax stub", () => {
-    for (const id of ["dipole", "fullwave", "efhw", "groundplane", "fiveeighths", "loop", "jpole"]) {
+    for (const id of ["dipole", "invertedv", "fullwave", "efhw", "sloper-terminated", "sloper-tuner", "groundplane", "jungle292", "fiveeighths", "loop", "jpole"]) {
       const f = pattern3d(id)!;
       let peak = 0;
       for (let t = 0; t <= 180; t += 5) for (let p = 0; p < 360; p += 10) peak = Math.max(peak, f(t, p));
