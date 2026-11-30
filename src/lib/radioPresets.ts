@@ -6,6 +6,12 @@
 // with the signal it needs), a hop limit, and whether relays share one channel.
 // From those, each link gets the fastest rate it holds, and each pair of nodes
 // the best end-to-end throughput the mesh can carry between them.
+//
+// Steps can be named for their modulation and coding (16-QAM 3/4), and a mesh
+// preset can say which channel width its ladder was entered at. Planning at
+// another width scales the ladder the way OFDM radios behave: twice the width
+// carries twice the rate and needs 3 dB more signal, since it lets in twice
+// the noise.
 
 export const RATE_UNITS = ["kbps", "Mbps"] as const;
 export type RateUnit = (typeof RATE_UNITS)[number];
@@ -15,6 +21,8 @@ export interface RateStep {
   rate: string;
   /** The weakest signal that rate decodes at, dBm, as typed. */
   sens: string;
+  /** What the step is called, such as its modulation and coding (16-QAM 3/4). */
+  name?: string;
 }
 
 export interface RadioPreset {
@@ -31,6 +39,8 @@ export interface RadioPreset {
   sens?: string;
   rateUnit: RateUnit;
   rates: RateStep[];
+  /** The channel width the ladder's rates and sensitivities are for, MHz, as typed. */
+  bandwidth?: string;
   /** Most hops a message may take; blank for no limit. */
   hopLimit?: string;
   /** True when every hop takes turns on one channel, so each hop costs airtime. */
@@ -41,6 +51,7 @@ export interface RadioPreset {
 export const MAX_PRESETS = 40;
 const MAX_RATES = 16;
 const MAX_TEXT = 40;
+const MAX_STEP_NAME = 24;
 const MAX_NUMBER_TEXT = 12;
 
 /** The value as text cut to max characters, or undefined when it isn't text at all. */
@@ -65,7 +76,9 @@ export function cleanPreset(raw: unknown): RadioPreset | undefined {
     .flatMap((s): RateStep[] => {
       const rate = numText((s as Record<string, unknown>)?.rate);
       const sens = numText((s as Record<string, unknown>)?.sens);
-      return rate !== undefined && sens !== undefined && rate !== "" && sens !== "" ? [{ rate, sens }] : [];
+      const name = str((s as Record<string, unknown>)?.name, MAX_STEP_NAME)?.trim();
+      if (rate === undefined || sens === undefined || rate === "" || sens === "") return [];
+      return [name ? { rate, sens, name } : { rate, sens }];
     });
   const out: RadioPreset = {
     id: typeof r.id === "string" && /^[a-z0-9-]{1,40}$/.test(r.id) ? r.id : newPresetId(),
@@ -74,7 +87,7 @@ export function cleanPreset(raw: unknown): RadioPreset | undefined {
     rates,
     sharedChannel: r.sharedChannel !== false,
   };
-  for (const k of ["freq", "power", "gain", "cable", "sens", "hopLimit"] as const) {
+  for (const k of ["freq", "power", "gain", "cable", "sens", "hopLimit", "bandwidth"] as const) {
     const v = numText(r[k]);
     if (v) out[k] = v;
   }
@@ -110,23 +123,79 @@ export function samePreset(a: RadioPreset, b: RadioPreset): boolean {
   return strip(a) === strip(b);
 }
 
-/** A ladder step ready for the math: rate in kbps and the sensitivity it needs, dBm. */
+/** A ladder step ready for the math: rate in kbps, the sensitivity it needs, dBm, and its name if it has one. */
 export interface Rung {
   kbps: number;
   sensDbm: number;
+  name?: string;
 }
 
 /**
  * The preset's ladder as numbers, fastest first. `derate` turns a typed
- * sensitivity into the one to plan with (Settings' derating).
+ * sensitivity into the one to plan with (Settings' derating). `widthMHz`, when
+ * given and the preset says which width its ladder is for, scales the ladder
+ * to that width: rates in proportion, sensitivities by 10·log10 of the ratio.
  */
-export function ladder(p: RadioPreset | undefined, derate: (dbm: number) => number = (x) => x): Rung[] {
+export function ladder(p: RadioPreset | undefined, derate: (dbm: number) => number = (x) => x, widthMHz?: number): Rung[] {
   if (!p) return [];
-  const scale = p.rateUnit === "Mbps" ? 1000 : 1;
+  const unit = p.rateUnit === "Mbps" ? 1000 : 1;
+  const ref = Number(p.bandwidth);
+  const ratio = ref > 0 && widthMHz !== undefined && widthMHz > 0 ? widthMHz / ref : 1;
+  const sensShift = 10 * Math.log10(ratio);
   return p.rates
-    .map((s) => ({ kbps: Number(s.rate) * scale, sensDbm: derate(Number(s.sens)) }))
+    .map((s): Rung => {
+      const r: Rung = { kbps: Number(s.rate) * unit * ratio, sensDbm: derate(Number(s.sens)) + sensShift };
+      if (s.name) r.name = s.name;
+      return r;
+    })
     .filter((r) => r.kbps > 0 && Number.isFinite(r.sensDbm))
     .sort((a, b) => b.kbps - a.kbps || a.sensDbm - b.sensDbm);
+}
+
+/** A step for people: its name and rate, or just the rate. */
+export function rungWords(r: Rung): string {
+  return r.name ? `${r.name}, ${formatRate(r.kbps)}` : formatRate(r.kbps);
+}
+
+/** A figure in dB to one decimal place. */
+const dbText = (v: number) => `${v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} dB`;
+/** A shortfall in dB, where one that rounds to nothing still reads as a little. */
+const needText = (v: number) => (v < 0.05 ? "under 0.1 dB" : dbText(v));
+
+/**
+ * What a link's rate looks like, in a few short lines: the step it holds with
+ * the fade margin kept (at the planning reliability), the dB it has to spare
+ * and what the next step up needs, and, when typical conditions would hold a
+ * different step, that one too. Empty when no step decodes at all.
+ */
+export function linkRateLines(
+  rslDbm: number,
+  rungs: Rung[],
+  fadeMarginDb: number,
+  /** The received level in typical (median) conditions, when worked out. */
+  typicalRslDbm?: number,
+  /** The planning reliability, percent, to say what "holds" means. */
+  reliability?: number,
+): string[] {
+  const { solid, any } = rateAt(rslDbm, rungs, fadeMarginDb);
+  if (!any) return [];
+  const lines: string[] = [];
+  const when = reliability && reliability !== 50 ? ` ${reliability}% of the time` : "";
+  if (solid) {
+    lines.push(`Holds ${rungWords(solid)}${when}`);
+    const spare = rslDbm - solid.sensDbm - fadeMarginDb;
+    const up = rungs[rungs.indexOf(solid) - 1];
+    lines.push(`${dbText(spare)} to spare${up ? `; ${up.name ?? formatRate(up.kbps)} needs ${needText(up.sensDbm + fadeMarginDb - rslDbm)} more` : ""}`);
+  } else {
+    lines.push(`${rungWords(any)} only under the fade margin`);
+    const slowest = rungs[rungs.length - 1];
+    lines.push(`${slowest.name ?? formatRate(slowest.kbps)} needs ${needText(slowest.sensDbm + fadeMarginDb - rslDbm)} more to hold`);
+  }
+  if (typicalRslDbm !== undefined) {
+    const typical = rateAt(typicalRslDbm, rungs, fadeMarginDb).solid;
+    if (typical && typical !== solid) lines.push(`Typically ${rungWords(typical)}`);
+  }
+  return lines;
 }
 
 /** The hop limit as a number, or undefined for none. */

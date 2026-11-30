@@ -97,12 +97,16 @@ const template = (scope: PresetScope) => `
       <label data-mesh-only>Hop limit
         <input name="hopLimit" type="number" inputmode="numeric" step="1" min="1" max="20" placeholder="None" />
       </label>
-      <label class="check wide" data-mesh-only><input name="sharedChannel" type="checkbox" /> Relays share one channel (each hop takes its turn on the air)</label>
+      <label data-mesh-only>Channel width
+        <span class="input-unit"><input name="bandwidth" type="number" inputmode="decimal" step="any" min="0" placeholder="Not set" /><span class="unit">MHz</span></span>
+      </label>
+      <label class="check wide" data-mesh-only><input name="sharedChannel" type="checkbox" /> Nodes share one channel (each hop takes its turn on the air)</label>
     </div>
     <h3 class="preset-sub">Rate ladder</h3>
-    <p class="note">Each data rate the radio uses and the weakest signal it decodes at. With a ladder, it sets the sensitivity. Leave it empty to use the Sensitivity above, or the tab's own field if that's blank too.</p>
+    <p class="note">Each data rate the radio uses and the weakest signal it decodes at, with an optional name such as 16-QAM 3/4. With a ladder, it sets the sensitivity. Leave it empty to use the Sensitivity above, or the tab's own field if that's blank too.</p>
+    <p class="note" data-mesh-only>Set Channel width to the width these figures are for, and the Mesh planner can scale them when you plan at another width.</p>
     <div class="preset-rates">
-      <div class="preset-rate-head"><span>Rate <select name="rateUnit" aria-label="Rate unit">${options(RATE_UNITS)}</select></span><span>Sensitivity</span><span></span></div>
+      <div class="preset-rate-head"><span>Name</span><span>Rate <select name="rateUnit" aria-label="Rate unit">${options(RATE_UNITS)}</select></span><span>Sensitivity</span><span></span></div>
       <div data-p="rates"></div>
       <button type="button" class="secondary" data-p="addRate">Add rate</button>
     </div>
@@ -175,11 +179,12 @@ export function openPresetManager(scope: PresetScope, onPicked?: (id: string) =>
   };
 
   // Adds one data rate and sensitivity row to the editor's rate list.
-  const rateRow = (rate = "", sens = "") => {
+  const rateRow = (rate = "", sens = "", name = "") => {
     const row = document.createElement("div");
     row.className = "preset-rate";
-    row.innerHTML = `<input type="number" inputmode="decimal" step="any" min="0" aria-label="Data rate" /><span class="input-unit"><input type="number" step="any" aria-label="Sensitivity" /><span class="unit">dBm</span></span><button type="button" class="secondary icon-btn" aria-label="Remove this rate">${rfIcon("close")}</button>`;
-    const [r, s] = row.querySelectorAll("input");
+    row.innerHTML = `<input type="text" maxlength="24" autocomplete="off" placeholder="Optional" aria-label="Step name" /><input type="number" inputmode="decimal" step="any" min="0" aria-label="Data rate" /><span class="input-unit"><input type="number" step="any" aria-label="Sensitivity" /><span class="unit">dBm</span></span><button type="button" class="secondary icon-btn" aria-label="Remove this rate">${rfIcon("close")}</button>`;
+    const [n, r, s] = row.querySelectorAll("input");
+    n.value = name;
     r.value = rate;
     s.value = sens;
     row.querySelector("button")!.addEventListener("click", () => row.remove());
@@ -202,9 +207,10 @@ export function openPresetManager(scope: PresetScope, onPicked?: (id: string) =>
     input("cable").value = p?.cable ?? "";
     input("sens").value = p?.sens ?? "";
     input("hopLimit").value = p?.hopLimit ?? "";
+    input("bandwidth").value = p?.bandwidth ?? "";
     (input("sharedChannel") as HTMLInputElement).checked = p?.sharedChannel ?? true;
     input("rateUnit").value = p?.rateUnit ?? "kbps";
-    for (const s of p?.rates ?? []) rateRow(s.rate, s.sens);
+    for (const s of p?.rates ?? []) rateRow(s.rate, s.sens, s.name ?? "");
     if (!p?.rates.length) rateRow();
     el("delete").hidden = !p || !loadPresets(scope).some((q) => q.id === p.id);
     input("name").focus();
@@ -247,8 +253,8 @@ export function openPresetManager(scope: PresetScope, onPicked?: (id: string) =>
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const rates = [...el("rates").querySelectorAll(".preset-rate")].map((row) => {
-      const [r, s] = row.querySelectorAll("input");
-      return { rate: r.value.trim(), sens: s.value.trim() };
+      const [n, r, s] = row.querySelectorAll("input");
+      return { name: n.value.trim(), rate: r.value.trim(), sens: s.value.trim() };
     });
     const preset = cleanPreset({
       id: editing?.id ?? newPresetId(),
@@ -261,6 +267,7 @@ export function openPresetManager(scope: PresetScope, onPicked?: (id: string) =>
       cable: input("cable").value.trim(),
       sens: input("sens").value.trim(),
       hopLimit: input("hopLimit").value.trim(),
+      bandwidth: input("bandwidth").value.trim(),
       sharedChannel: (input("sharedChannel") as HTMLInputElement).checked,
       rateUnit: input("rateUnit").value,
       rates,

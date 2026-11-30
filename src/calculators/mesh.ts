@@ -36,7 +36,7 @@ import { createPathStore, pathKey } from "../lib/pathStore";
 import { type ProfileStatus, analyzeProfile, sampleCount } from "../lib/profile";
 import { drawProfile } from "./terrain";
 import type { EditField } from "../lib/scene3d";
-import { type RadioPreset, type Route, bestRoutes, formatRate, hopLimit, ladder, rateAt } from "../lib/radioPresets";
+import { type RadioPreset, type Route, bestRoutes, formatRate, hopLimit, ladder, linkRateLines, rateAt } from "../lib/radioPresets";
 import { PRESETS_EVENT, adoptPreset, loadPresets, openPresetManager, presetsEventFor } from "./presetManager";
 import {
   type DistanceUnit,
@@ -139,6 +139,12 @@ const template = `
           <span class="preset-pick">
             <select name="preset"></select>
             <button type="button" class="secondary" data-action="presets">Manage presets</button>
+          </span>
+        </label>
+        <label data-out="widthWrap" hidden>Channel width
+          <span class="input-unit">
+            <input name="chanWidth" type="number" inputmode="decimal" step="any" min="0" />
+            <span class="unit">MHz</span>
           </span>
         </label>
         <label>Frequency
@@ -297,6 +303,8 @@ function currentSettingDefaults(): Record<string, string> {
   const s = sharedFields();
   return {
     ...legacySettingDefaults,
+    // Blank plans at the width the preset's ladder was entered at.
+    chanWidth: "",
     fade: s.fade,
     gain: s.gain,
     cable: s.cableAndConnectors,
@@ -373,6 +381,11 @@ export const meshCalculator: Calculator = {
     const activePreset = (): RadioPreset | undefined => loadPresets("mesh").find((p) => p.id === field("preset").value);
     // True when the chosen preset has a rate ladder, which then sets the sensitivity.
     const ladderActive = () => ladder(activePreset()).length > 0;
+    // The channel width to plan at, MHz, or undefined for the preset's own.
+    const planWidthMHz = () => {
+      const w = Number.parseFloat(field("chanWidth").value);
+      return w > 0 ? w : undefined;
+    };
 
     const state = loadState(settingDefaults);
     let nodes = state.nodes;
@@ -768,7 +781,7 @@ export const meshCalculator: Calculator = {
       };
       // A rate ladder: links are checked against its most sensitive (slowest) rate.
       const preset = activePreset();
-      const rungs = ladder(preset, deratedSensitivity);
+      const rungs = ladder(preset, deratedSensitivity, planWidthMHz());
       if (rungs.length) radio.sensitivityDbm = Math.min(...rungs.map((r) => r.sensDbm));
       if (!(radio.freqHz > 0) || !Number.isFinite(radio.txPowerDbm) || !Number.isFinite(radio.sensitivityDbm)) {
         out("pill").hidden = true;
@@ -804,9 +817,11 @@ export const meshCalculator: Calculator = {
       const results = pairs(nodes.length).map(([a, b]) => {
         const elev = terrain.get(pathKey(nodes[a], nodes[b]));
         const distanceM = Math.max(1, distanceBetweenM(nodes[a], nodes[b]));
-        const link: MeshLink = meshLink(
-          radio,
-          distanceM,
+        // The link for a set of model settings: the planning ones, or typical (median) conditions.
+        const linkWith = (model: typeof radio.model) =>
+          meshLink(
+            { ...radio, model },
+            distanceM,
           heightM(nodes[a]),
           heightM(nodes[b]),
           Array.isArray(elev) ? elev : undefined,
@@ -816,8 +831,15 @@ export const meshCalculator: Calculator = {
             ? [withFormTrees(form, "heightUnit", landCover.points[a].environment), withFormTrees(form, "heightUnit", landCover.points[b].environment)]
             : undefined,
           [nodeRadios[a], nodeRadios[b]],
-        );
-        return { a, b, link, distanceM: distanceBetweenM(nodes[a], nodes[b]), terrainState: distanceBetweenM(nodes[a], nodes[b]) < 50 ? "short" : elev === undefined ? "pending" : elev === "error" ? "error" : "ok" };
+          );
+        const link: MeshLink = linkWith(radio.model);
+        // With a rate ladder and terrain, the step it holds in typical conditions, beside the planned one.
+        const planned = radio.model;
+        const typicalRsl =
+          rungs.length && Array.isArray(elev) && (planned.reliability !== 50 || planned.confidence !== 50)
+            ? linkWith({ ...planned, reliability: 50, confidence: 50 }).rslDbm
+            : undefined;
+        return { a, b, link, typicalRsl, distanceM: distanceBetweenM(nodes[a], nodes[b]), terrainState: distanceBetweenM(nodes[a], nodes[b]) < 50 ? "short" : elev === undefined ? "pending" : elev === "error" ? "error" : "ok" };
       });
 
       lastLinks = results;
@@ -850,7 +872,6 @@ export const meshCalculator: Calculator = {
       const tooFar = limit ? pairs(nodes.length).filter(([a, b]) => Number.isFinite(hops[a][b]) && hops[a][b] > limit) : [];
       // The rate each link holds, and the best route between every pair over links that keep the fade margin.
       const rates = results.map((r) => rateAt(r.link.rslDbm, rungs, radio.fadeMarginDb));
-      const rateOf = new Map(results.map((r, i) => [r, rates[i]]));
       const routes = rungs.length
         ? bestRoutes(
             nodes.length,
@@ -935,11 +956,11 @@ export const meshCalculator: Calculator = {
                 ? `<span class="weaker">${escapeHtml(r.link.marginBaDb < r.link.marginAbDb ? `${nodeName(r.b)} → ${nodeName(r.a)}` : `${nodeName(r.a)} → ${nodeName(r.b)}`)} is the weaker way; the other is ${fmt(Math.max(r.link.marginAbDb, r.link.marginBaDb))} dB</span>`
                 : ""
             }${(() => {
-              const rate = rateOf.get(r);
-              if (!rungs.length || !rate?.any) return "";
-              return rate.solid
-                ? `<span class="rate">Holds ${formatRate(rate.solid.kbps)}${rate.any.kbps > rate.solid.kbps ? `; ${formatRate(rate.any.kbps)} under the fade margin` : ""}</span>`
-                : `<span class="rate">${formatRate(rate.any.kbps)}, under the fade margin</span>`;
+              if (!rungs.length) return "";
+              // Step names are user text, so they're escaped.
+              return linkRateLines(r.link.rslDbm, rungs, radio.fadeMarginDb, r.typicalRsl, radio.model.reliability)
+                .map((line) => `<span class="rate">${escapeHtml(line)}</span>`)
+                .join("");
             })()}</td>
           </tr>`;
         })
@@ -1388,9 +1409,14 @@ export const meshCalculator: Calculator = {
       const rungs = ladder(p);
       for (const key of ["power", "gain", "cable"] as const) field(key).closest("label")!.hidden = !!p?.[key];
       field("sens").closest("label")!.hidden = rungs.length > 0 || !!p?.sens;
+      // Channel width, when the preset says which width its ladder is for.
+      out("widthWrap").hidden = !(rungs.length && Number(p?.bandwidth) > 0);
+      (field("chanWidth") as HTMLInputElement).placeholder = p?.bandwidth ?? "";
     };
     // The preset's numbers go into the fields it covers, so the math uses them.
     const applyPreset = (p: RadioPreset | undefined) => {
+      // A new preset plans at its own ladder's width until another is typed.
+      field("chanWidth").value = "";
       if (p) {
         for (const key of ["freq", "freqUnit", "power", "powerUnit", "gain", "cable", "sens"] as const) {
           const v = p[key];

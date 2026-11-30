@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestRoutes, cleanPreset, cleanPresets, formatRate, hopLimit, ladder, rateAt, samePreset } from "./radioPresets";
+import { bestRoutes, cleanPreset, cleanPresets, formatRate, hopLimit, ladder, linkRateLines, rateAt, samePreset } from "./radioPresets";
 
 const preset = {
   id: "p-1",
@@ -106,5 +106,59 @@ describe("formatRate", () => {
     expect(formatRate(250)).toBe("250 kbps");
     expect(formatRate(1500)).toBe("1.5 Mbps");
     expect(formatRate(5.47)).toBe("5.47 kbps");
+  });
+});
+
+describe("named steps and channel width", () => {
+  const ofdm = cleanPreset({
+    name: "OFDM test",
+    rateUnit: "Mbps",
+    bandwidth: "5",
+    rates: [
+      { rate: "12", sens: "-85", name: "16-QAM 3/4" },
+      { rate: "6", sens: "-91", name: "QPSK 3/4" },
+      { rate: "2", sens: "-97", name: "BPSK 1/2" },
+    ],
+  })!;
+
+  it("keeps step names and the ladder's width", () => {
+    expect(ofdm.bandwidth).toBe("5");
+    expect(ofdm.rates[0].name).toBe("16-QAM 3/4");
+    expect(ladder(ofdm)[0].name).toBe("16-QAM 3/4");
+  });
+
+  it("scales the ladder to another channel width", () => {
+    const wide = ladder(ofdm, undefined, 10);
+    expect(wide[0].kbps).toBeCloseTo(24000);
+    expect(wide[0].sensDbm).toBeCloseTo(-85 + 10 * Math.log10(2));
+    const narrow = ladder(ofdm, undefined, 2.5);
+    expect(narrow[2].kbps).toBeCloseTo(1000);
+    expect(narrow[2].sensDbm).toBeCloseTo(-100.01, 1);
+  });
+
+  it("leaves a ladder with no width alone", () => {
+    const plain = cleanPreset({ ...ofdm, bandwidth: "" })!;
+    expect(ladder(plain, undefined, 20)[0].kbps).toBe(12000);
+  });
+
+  it("says the step held, the dB to spare and what the next step needs", () => {
+    const rungs = ladder(ofdm);
+    // −78 dBm with a 10 dB fade margin: QPSK 3/4 needs −81, so 3 dB spare; 16-QAM needs −75, 3 dB more.
+    const lines = linkRateLines(-78, rungs, 10, undefined, 90);
+    expect(lines[0]).toBe("Holds QPSK 3/4, 6 Mbps 90% of the time");
+    expect(lines[1]).toBe("3.0 dB to spare; 16-QAM 3/4 needs 3.0 dB more");
+  });
+
+  it("adds the typical step when it differs", () => {
+    const lines = linkRateLines(-78, ladder(ofdm), 10, -72, 90);
+    expect(lines.at(-1)).toBe("Typically 16-QAM 3/4, 12 Mbps");
+    expect(linkRateLines(-78, ladder(ofdm), 10, -79, 90).some((l) => l.startsWith("Typically"))).toBe(false);
+  });
+
+  it("says when a link only decodes under the fade margin", () => {
+    const lines = linkRateLines(-92, ladder(ofdm), 10);
+    expect(lines[0]).toBe("BPSK 1/2, 2 Mbps only under the fade margin");
+    expect(lines[1]).toBe("BPSK 1/2 needs 5.0 dB more to hold");
+    expect(linkRateLines(-120, ladder(ofdm), 10)).toEqual([]);
   });
 });

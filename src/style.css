@@ -1176,7 +1176,7 @@ details.routes .note { margin-top: 6px; }
 .preset-actions .danger { margin-left: auto; color: var(--critical); }
 .preset-sub { margin: 16px 0 2px; font-size: 15px; }
 .preset-rates { display: grid; gap: 6px; margin-top: 6px; }
-.preset-rate-head, .preset-rate { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; gap: 8px; align-items: center; }
+.preset-rate-head, .preset-rate { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 8px; align-items: center; }
 .preset-rate-head { font-size: 12px; color: var(--text-2); }
 .preset-rate-head select { min-height: 0; padding: 2px 22px 2px 6px; font-size: 12px; width: auto; }
 .preset-rate input { width: 100%; min-width: 0; }
