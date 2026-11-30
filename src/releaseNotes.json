@@ -8,7 +8,9 @@
           "Terminal Pointing: a new compass dial with true and compass azimuth and magnetic north, and a side view with the dish tilted to the elevation.",
           "Coax: a picture of the run, with the power fading along the cable and any reflected power running back.",
           "Power: a load meter showing each item's share of the generator and the planning limit.",
-          "Unit Converter: an S-meter, an SWR bar and gain and decibel scales."
+          "Unit Converter: an S-meter, an SWR bar and gain and decibel scales.",
+          "Home: a new banner, with the tools grouped into Map planning, Antennas and satellite, and Station.",
+          "About: a matching banner with the app's version."
         ],
         "fix": [],
         "security": [],

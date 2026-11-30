@@ -5,6 +5,8 @@
 import { escapeHtml } from "../lib/html";
 import type { Calculator } from ".";
 import { PANE_ICONS } from "./mapFirst";
+import { banner } from "./banner";
+import releaseNotes from "../releaseNotes.json";
 
 interface Item {
   name: string;
@@ -188,8 +190,9 @@ export const aboutCalculator: Calculator = {
   // Builds the About page from SECTIONS: a card for each topic, with its text.
   render() {
     const page = document.createElement("div");
-    page.className = "about-page";
-    page.innerHTML = SECTIONS.map(
+    page.className = "about-wrap";
+    const version = releaseNotes.releases[0]?.version;
+    page.innerHTML = `${banner("How it works", "The models and data behind every prediction, in plain English.", version ? `<span class="banner-meta">Version ${escapeHtml(version)}</span>` : "")}<div class="about-page">${SECTIONS.map(
       (s) => `
       <section class="card about-section">
         <div class="card-head"><h2 class="with-icon">${PANE_ICONS[s.icon]}${escapeHtml(s.title)}</h2></div>
@@ -207,7 +210,7 @@ export const aboutCalculator: Calculator = {
             .join("")}
         </dl>
       </section>`,
-    ).join("");
+    ).join("")}</div>`;
     return page;
   },
 };

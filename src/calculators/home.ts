@@ -3,6 +3,7 @@
 
 import { calculators } from ".";
 import { rfIcon } from "../ui/rfIcons";
+import { banner } from "./banner";
 import linkArt from "../assets/tool-icons/linkAnalysis.webp";
 import coverageArt from "../assets/tool-icons/mapping.webp";
 import meshArt from "../assets/tool-icons/mesh.webp";
@@ -28,17 +29,24 @@ const CARDS: Record<string, { icon: string; blurb: string }> = {
 
 const ARROW = rfIcon("chevronRight");
 
-/** The home page: a card for each tool, with its picture, name and a one-line description. */
+/** The tools in groups, in the order they're shown. */
+const GROUPS: [title: string, ids: string[]][] = [
+  ["Map planning", ["link", "coverage", "mesh"]],
+  ["Antennas and satellite", ["antenna", "satlink", "sat"]],
+  ["Station", ["coax", "power", "convert"]],
+];
+
+/** The home page: the banner, then a card for each tool in its group, with its picture, name and a one-line description. */
 export function renderHome(): HTMLElement {
   const page = document.createElement("div");
   page.className = "home";
-  page.innerHTML = `
-    <h2 class="visually-hidden">Tools</h2>
-    <div class="home-grid">
-      ${calculators
-        .filter((c) => c.inTabBar !== false && CARDS[c.id])
-        .map(
-          (c) => `
+  const tools = calculators.filter((c) => c.inTabBar !== false && CARDS[c.id]);
+  // A tool not in any group still gets a card, in a last group of its own.
+  const grouped = new Set(GROUPS.flatMap(([, ids]) => ids));
+  const extra = tools.filter((c) => !grouped.has(c.id)).map((c) => c.id);
+  const groups = extra.length ? [...GROUPS, ["More", extra] as [string, string[]]] : GROUPS;
+  // One tool's card.
+  const card = (c: (typeof tools)[number]) => `
         <a class="tool-card" href="#${c.id}">
           <img class="tool-art" src="${CARDS[c.id].icon}" width="64" height="64" alt="" decoding="async" />
           <span class="tool-text">
@@ -46,9 +54,14 @@ export function renderHome(): HTMLElement {
             <span class="tool-blurb">${CARDS[c.id].blurb}</span>
           </span>
           <span class="tool-go">${ARROW}</span>
-        </a>`,
-        )
-        .join("")}
-    </div>`;
+        </a>`;
+  page.innerHTML = `
+    ${banner("Radio planning for the field", "Links, coverage, mesh and satellite over real terrain. Works offline once loaded.")}
+    ${groups
+      .map(([title, ids]) => {
+        const cards = ids.map((id) => tools.find((c) => c.id === id)).filter((c) => !!c);
+        return cards.length ? `<section class="home-group"><h2 class="home-group-title">${title}</h2><div class="home-grid">${cards.map(card).join("")}</div></section>` : "";
+      })
+      .join("")}`;
   return page;
 }
