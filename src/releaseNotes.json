@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "2026.11.29.4",
+      "date": "2026-11-29",
+      "notes": {
+        "feature": [],
+        "fix": [
+          "The converter's S-meter reads S9+60+ for very strong signals, so the reading no longer runs into the scale on a phone."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.11.29.3",
       "date": "2026-11-29",
       "notes": {

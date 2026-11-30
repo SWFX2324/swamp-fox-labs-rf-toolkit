@@ -68,7 +68,7 @@ export function sMeterVisual(dbm: number): string {
   const [nx, ny] = at(p, r - 4);
   const [bx, by] = at(p, 40);
   const s = (dbm + 93) / 6 + 9;
-  const reading = s < 1 ? "Below S1" : s <= 9 ? `S${Math.floor(s)}` : dbm + 93 > 60 ? "Above S9+60" : `S9+${Math.round(dbm + 93)}`;
+  const reading = s < 1 ? "Below S1" : s <= 9 ? `S${Math.floor(s)}` : dbm + 93 > 60 ? "S9+60+" : `S9+${Math.round(dbm + 93)}`;
   return frame(
     h,
     `S-meter reading ${reading}`,
