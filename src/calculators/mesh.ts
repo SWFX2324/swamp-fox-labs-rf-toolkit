@@ -7,6 +7,7 @@ import { rfIcon } from "../ui/rfIcons";
 import { enhanceFields } from "./fieldHelp";
 import { locateButton, locateMe } from "./locate";
 import { meshGuide } from "./helpText";
+import { MODES, VOICE_QUALITIES, findMode, qualityAllowanceDb } from "../lib/modes";
 import * as L from "leaflet";
 import { type ClearControl, type Control3D, DATA_ATTRIBUTION, add3DControl, addClearControl, createMap, showDefaultView } from "./mapKit";
 import type { Calculator } from ".";
@@ -146,6 +147,12 @@ const template = `
             <input name="freq" type="number" inputmode="decimal" step="any" min="0" />
             <select name="freqUnit">${Object.keys(frequencyUnits).map((u) => `<option>${u}</option>`).join("")}</select>
           </span>
+        </label>
+        <label>Mode
+          <select name="mode">${MODES.map((m) => `<option value="${m.id}">${m.name}</option>`).join("")}</select>
+        </label>
+        <label data-out="qualityWrap">Voice quality
+          <select name="voiceQuality">${VOICE_QUALITIES.map((q) => `<option value="${q.id}">${q.name}</option>`).join("")}</select>
         </label>
         <label>TX power
           <span class="input-unit">
@@ -297,6 +304,9 @@ function currentSettingDefaults(): Record<string, string> {
   const s = sharedFields();
   return {
     ...legacySettingDefaults,
+    // Mesh radios mostly carry data; a voice mode adds its voice quality allowance.
+    mode: "data",
+    voiceQuality: "readable",
     fade: s.fade,
     gain: s.gain,
     cable: s.cableAndConnectors,
@@ -713,6 +723,9 @@ export const meshCalculator: Calculator = {
       }
     };
 
+    // Extra signal a typed sensitivity needs for the mode's voice quality, dB (a rate ladder is already a data figure).
+    const allowance = () => qualityAllowanceDb(field("mode").value, field("voiceQuality").value);
+
     // What the last calculation used, for node placement.
     let lastCalc:
       | {
@@ -730,6 +743,7 @@ export const meshCalculator: Calculator = {
     // redraws the map lines, the tables and the summary.
     const recompute = () => {
       lastCalc = undefined;
+      out("qualityWrap").hidden = !findMode(field("mode").value).voice;
       out("placeHeightUnit").textContent = field("heightUnit").value;
       (field("placeHeight") as HTMLInputElement).placeholder = field("height").value;
       for (const l of lines) l.remove();
@@ -755,7 +769,7 @@ export const meshCalculator: Calculator = {
         txPowerDbm: toDbm(num("power"), asPowerUnit(field("powerUnit").value)),
         gainDbi: num("gain") || 0,
         cableLossDb: num("cable") || 0,
-        sensitivityDbm: deratedSensitivity(num("sens")),
+        sensitivityDbm: deratedSensitivity(num("sens")) + allowance(),
         fadeMarginDb: num("fade") || 0,
         // Where the land-cover map has no data yet, the Settings fallback stands in.
         environment: withFormTrees(
@@ -795,7 +809,7 @@ export const meshCalculator: Calculator = {
           // An imported antenna pattern brings its own gain.
           gainDbi: patternGain(n.antenna, own(src.gain) ?? radio.gainDbi),
           cableLossDb: own(src.cable) ?? radio.cableLossDb,
-          sensitivityDbm: sens === undefined || rungs.length ? radio.sensitivityDbm : deratedSensitivity(sens),
+          sensitivityDbm: sens === undefined || rungs.length ? radio.sensitivityDbm : deratedSensitivity(sens) + allowance(),
         };
       });
 

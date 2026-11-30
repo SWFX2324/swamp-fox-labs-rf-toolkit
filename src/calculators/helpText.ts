@@ -26,6 +26,10 @@ const shared = {
     "A rough estimate of the loss from what surrounds your antennas, applied at both ends: open water, fields or desert (low antennas lose signal to ground reflections), light vegetation or suburbs, cities, or dense forest and jungle. It grows with frequency and fades away once an antenna clears the clutter. It can't see that a path runs through forest then open field, and it's less reliable under about 800 ft. Based on ITU-R P.2108; Open Water, Open Fields and Desert use the same ITU category, as do Light Vegetation and Suburban. Dense Vegetation instead follows ITU-R P.833's measurements in woodland: an antenna below the canopy (see Tree height) is worked from its real height, not the treetops, and loses about 6 dB more at 50 MHz, 10 dB at 150 MHz and 15 dB at 400 MHz. Auto (satellite map) reads a 10 m satellite land-cover map (Impact Observatory, Microsoft and Esri) and picks the profile at each end separately: trees count as Dense Vegetation, crops and grassland as Open Fields, built-up areas as Suburban or Urban by how built-up the area is. It needs a connection the first time for each area, or an area saved for offline.",
   treeHeight:
     "Average height of the tree canopy around your antennas. Mature pine in the southeastern US often stands 70–90 ft. An antenna below it counts as inside the woods: it loses the ITU-R P.833 woodland loss and its path is worked from its real height. An antenna above it loses nothing to the trees. Leave it blank for the 20 m (66 ft) default.",
+  mode:
+    "How the radios talk. The path doesn't depend on it, but the signal the receiver needs does, so enter each radio's sensitivity for this mode from its datasheet. FM is quoted at 12 dB SINAD; AM is usually about 10 dB worse than FM on the same radio, so use its AM figure. Data and hopping radios quote sensitivity for their waveform and data rate. Frequency hopping isn't counted as extra range: it helps against fading and interference, not distance.",
+  voiceQuality:
+    "How good the voice should be. Datasheet sensitivity is the edge of working: voice through heavy hiss. Readable adds about 5 dB (3 dB for digital voice) so speech is understood without repeats; Clear adds about 10 dB (6 dB digital). Threshold plans to the datasheet figure alone. Data and hopping take no allowance.",
   sensitivity:
     "The weakest signal the receiver can still decode, from its datasheet, as a negative number in dBm. More negative is more sensitive. A VHF handheld is often around −120 dBm; a HaLow node around −95 to −105 dBm depending on data rate.",
   fade:
@@ -47,9 +51,8 @@ const kFactorHelp =
 
 export const linkBudgetGuide: FieldGuide = {
   help: {
-    mode: "How the radios talk. The path doesn't depend on it, but the signal the receiver needs does: enter each radio's sensitivity for this mode from its datasheet. Frequency hopping isn't counted as extra range.",
-    voiceQuality:
-      "How good the voice should be. Datasheet sensitivity is the edge of working: voice through heavy hiss. Readable adds about 5 dB (3 dB for digital voice) so speech is understood without repeats; Clear adds about 10 dB (6 dB digital). Threshold plans to the datasheet figure alone.",
+    mode: shared.mode,
+    voiceQuality: shared.voiceQuality,
     txName: "A name for this site, such as a hilltop or call sign. It labels the pin on the map, the terrain profile, the 3D view and exported KMZ files.",
     rxName: "A name for this site, such as a hilltop or call sign. It labels the pin on the map, the terrain profile, the 3D view and exported KMZ files.",
     relayName: "A name for this site, such as a hilltop or call sign. It labels the pin on the map, the terrain profile, the 3D view and exported KMZ files.",
@@ -101,6 +104,8 @@ export const linkBudgetGuide: FieldGuide = {
 export const meshGuide: FieldGuide = {
   help: {
     freq: shared.freq,
+    mode: shared.mode,
+    voiceQuality: shared.voiceQuality,
     power: shared.power,
     gain: shared.gain,
     cable: `Cable, connector and adapter loss at each node. ${shared.otherLoss}`,
@@ -126,6 +131,8 @@ export const coverageGuide: FieldGuide = {
     detail:
       "How many directions to check from the site. Finer detail catches narrow gaps and ridges but takes longer to calculate.",
     freq: shared.freq,
+    mode: shared.mode,
+    voiceQuality: shared.voiceQuality,
     power: shared.power,
     txGain: shared.gain,
     txCable: `Cable and connector loss between the transmitter and its antenna. ${shared.otherLoss}`,

@@ -9,6 +9,7 @@ import { rfIcon } from "../ui/rfIcons";
 import { enhanceFields } from "./fieldHelp";
 import { locateButton, locateMe } from "./locate";
 import { coverageGuide } from "./helpText";
+import { MODES, VOICE_QUALITIES, findMode, qualityAllowanceDb } from "../lib/modes";
 import * as L from "leaflet";
 import { type ClearControl, type Control3D, add3DControl, addClearControl, createMap, showDefaultView, DATA_ATTRIBUTION } from "./mapKit";
 import type { Calculator } from ".";
@@ -145,6 +146,12 @@ const template = `
             <select name="freqUnit">${Object.keys(frequencyUnits).map((u) => `<option>${u}</option>`).join("")}</select>
           </span>
         </label>
+        <label>Mode
+          <select name="mode">${MODES.map((m) => `<option value="${m.id}">${m.name}</option>`).join("")}</select>
+        </label>
+        <label data-out="qualityWrap">Voice quality
+          <select name="voiceQuality">${VOICE_QUALITIES.map((q) => `<option value="${q.id}">${q.name}</option>`).join("")}</select>
+        </label>
         <label>TX power
           <span class="input-unit">
             <input name="power" type="number" inputmode="decimal" step="any" />
@@ -275,6 +282,9 @@ function currentDefaults(): Record<string, string> {
     // 50 MHz (low VHF) now; old saves left at the former 915 MHz follow it.
     freq: "50",
     freqUnit: "MHz",
+    // Voice planned to be understood, not just heard: the datasheet threshold plus a little.
+    mode: "fm-narrow",
+    voiceQuality: "readable",
     fade: s.fade,
     txGain: s.gain,
     rxGain: s.gain,
@@ -430,15 +440,17 @@ export const coverageCalculator: Calculator = {
     const siteRungs = () => ladder(sitePreset(), deratedSensitivity);
     // The weakest signal any rate on a ladder decodes at, which sets the receiver's sensitivity.
     const slowest = (r: Rung[]) => Math.min(...r.map((x) => x.sensDbm));
-    /** Site B's sensitivity: its ladder's slowest rate, or the field. */
+    /** Extra signal a typed sensitivity needs for the mode's voice quality, dB (a rate ladder is already a data figure). */
+    const allowance = () => qualityAllowanceDb(field("mode").value, field("voiceQuality").value);
+    /** Site B's sensitivity: its ladder's slowest rate, or the field plus the voice quality allowance. */
     const sensitivity = () => {
       const r = rungs();
-      return r.length ? slowest(r) : deratedSensitivity(num("sens"));
+      return r.length ? slowest(r) : deratedSensitivity(num("sens")) + allowance();
     };
     /** Site A's sensitivity, the same way. */
     const siteSensitivity = () => {
       const r = siteRungs();
-      return r.length ? slowest(r) : deratedSensitivity(num("siteSens"));
+      return r.length ? slowest(r) : deratedSensitivity(num("siteSens")) + allowance();
     };
 
     const loaded = loadState(defaults);
@@ -528,7 +540,7 @@ export const coverageCalculator: Calculator = {
             powerDbm: p?.power ? toDbm(Number(p.power), asPowerUnit(p.powerUnit ?? "W")) : A.powerDbm,
             cableDb: val(p?.cable) ?? A.cableDb,
             gainDbi: gain,
-            sensDbm: own.length ? slowest(own) : presetSens !== undefined ? deratedSensitivity(presetSens) : A.sensDbm,
+            sensDbm: own.length ? slowest(own) : presetSens !== undefined ? deratedSensitivity(presetSens) + allowance() : A.sensDbm,
             rungs: own,
           };
         }),
@@ -1421,6 +1433,10 @@ export const coverageCalculator: Calculator = {
         },
       }),
     );
+    // Voice quality only for voice modes.
+    const syncMode = () => (out("qualityWrap").hidden = !findMode(field("mode").value).voice);
+    field("mode").addEventListener("change", syncMode);
+    syncMode();
     enhanceFields(form, coverageGuide, defaults);
     moveModeBar(form);
     setupMapFirst(form, { panesKey: PANES_KEY, sidesKey: SIDES_KEY, rightName: "coverage results" });

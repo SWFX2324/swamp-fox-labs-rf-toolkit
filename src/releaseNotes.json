@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "2026.11.29.6",
+      "date": "2026-11-29",
+      "notes": {
+        "feature": [
+          "Coverage and Mesh: Mode and Voice quality, as on Link Analysis. Coverage starts on FM narrow, Readable, so its maps read about 5 dB more cautious than before. Mesh starts on Data, so its results don't change unless you pick a voice mode.",
+          "Data and Frequency hopping are now separate choices under Mode. Neither adds a voice quality allowance, and hopping isn't counted as extra range."
+        ],
+        "fix": [
+          "The note under Mode is gone; what each mode means is in its help button."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.11.29.5",
       "date": "2026-11-29",
       "notes": {

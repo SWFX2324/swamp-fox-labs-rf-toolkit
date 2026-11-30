@@ -14,6 +14,7 @@ describe("qualityAllowanceDb", () => {
 
   it("adds nothing for data or hopping radios", () => {
     expect(qualityAllowanceDb("data", "clear")).toBe(0);
+    expect(qualityAllowanceDb("hopping", "readable")).toBe(0);
   });
 
   it("treats unknown values as FM narrow and Readable", () => {

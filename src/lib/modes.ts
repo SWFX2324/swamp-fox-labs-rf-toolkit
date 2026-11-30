@@ -8,7 +8,7 @@
 // for their waveform, so they take no allowance, and hopping isn't counted as
 // extra range: each hop is a narrow channel with the same noise.
 
-export type ModeId = "fm-narrow" | "fm-wide" | "am" | "ssb" | "digital" | "data";
+export type ModeId = "fm-narrow" | "fm-wide" | "am" | "ssb" | "digital" | "data" | "hopping";
 export type VoiceQuality = "threshold" | "readable" | "clear";
 
 export interface Mode {
@@ -19,17 +19,16 @@ export interface Mode {
   /** Extra signal above the datasheet sensitivity for Readable and Clear voice, dB. */
   readableDb: number;
   clearDb: number;
-  /** What the datasheet figure means for this mode, and a typical value, for the note under the fields. */
-  note: string;
 }
 
 export const MODES: readonly Mode[] = [
-  { id: "fm-narrow", name: "FM, narrow (12.5 kHz)", voice: true, readableDb: 5, clearDb: 10, note: "FM sensitivity is quoted at 12 dB SINAD, voice through heavy hiss. A typical narrowband radio is about −119 dBm." },
-  { id: "fm-wide", name: "FM, wide (25 kHz)", voice: true, readableDb: 5, clearDb: 10, note: "FM sensitivity is quoted at 12 dB SINAD, voice through heavy hiss. A typical wideband radio is about −116 dBm, 3 dB less than narrow." },
-  { id: "am", name: "AM", voice: true, readableDb: 5, clearDb: 10, note: "AM sensitivity is quoted at 10 dB signal to noise and is usually about 10 dB worse than FM on the same radio, often near −107 dBm. Use the AM figure, not the FM one." },
-  { id: "ssb", name: "SSB", voice: true, readableDb: 5, clearDb: 10, note: "SSB sensitivity is quoted at 10 dB signal to noise, often near −120 dBm." },
-  { id: "digital", name: "Digital voice", voice: true, readableDb: 3, clearDb: 6, note: "Digital voice sensitivity is quoted at a bit error rate (often 5%) where audio starts to break up; it stays clear until close to that point, then drops out." },
-  { id: "data", name: "Data or frequency hopping", voice: false, readableDb: 0, clearDb: 0, note: "Enter the sensitivity for the waveform and data rate you'll run. Frequency hopping isn't counted as extra range: it helps against fading and interference, not distance." },
+  { id: "fm-narrow", name: "FM, narrow (12.5 kHz)", voice: true, readableDb: 5, clearDb: 10 },
+  { id: "fm-wide", name: "FM, wide (25 kHz)", voice: true, readableDb: 5, clearDb: 10 },
+  { id: "am", name: "AM", voice: true, readableDb: 5, clearDb: 10 },
+  { id: "ssb", name: "SSB", voice: true, readableDb: 5, clearDb: 10 },
+  { id: "digital", name: "Digital voice", voice: true, readableDb: 3, clearDb: 6 },
+  { id: "data", name: "Data", voice: false, readableDb: 0, clearDb: 0 },
+  { id: "hopping", name: "Frequency hopping", voice: false, readableDb: 0, clearDb: 0 },
 ];
 
 export const VOICE_QUALITIES: readonly { id: VoiceQuality; name: string }[] = [

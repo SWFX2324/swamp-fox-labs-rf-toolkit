@@ -161,7 +161,6 @@ const template = `
         <label data-out="qualityWrap">Voice quality
           <select name="voiceQuality">${VOICE_QUALITIES.map((q) => `<option value="${q.id}">${q.name}</option>`).join("")}</select>
         </label>
-        <p class="note span-all" data-out="modeNote"></p>
         ${unitField("TX power", "txPower", powerUnits, "txPowerUnit")}
         ${cableFields("tx")}
         ${numberField("Other losses", "txOther", "dB", 'min="0" title="Connectors, lightning arrestor, filters"')}
@@ -728,10 +727,8 @@ export const linkBudgetCalculator: Calculator = {
     // line, the profile and the relay results.
     const update = () => {
       syncPaneTitles();
-      // The mode's note, and voice quality only for voice modes.
-      const mode = findMode(field("mode").value);
-      out("qualityWrap").hidden = !mode.voice;
-      out("modeNote").textContent = mode.note;
+      // Voice quality only for voice modes.
+      out("qualityWrap").hidden = !findMode(field("mode").value).voice;
       syncProfile();
       // Distances in the unit chosen in Settings.
       const distUnit = asDistanceUnit(getSettings().distanceUnit);
