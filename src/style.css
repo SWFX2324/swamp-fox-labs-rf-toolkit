@@ -556,6 +556,33 @@ button.secondary:hover { border-color: var(--accent); }
 .sp-angle-text { fill: #e4ead9; font: 700 12px/1 var(--mono); }
 .sp-below { fill: #ff8a8a; font: 700 13px/1 var(--mono); letter-spacing: .1em; }
 .ss-big.sp-fail { fill: #ff8a8a; }
+/* Coax run picture, in the satellite scene's style */
+.coax-scene { flex: none; margin-bottom: 14px; border-radius: 10px; overflow: hidden; }
+.coax-scene .cs { height: 100%; }
+.cs-body { fill: #3f4433; stroke: #6b7256; stroke-width: 1.5; }
+.cs-handle { fill: none; stroke: #6b7256; stroke-width: 4; stroke-linecap: round; }
+.cs-screen { fill: #12312b; stroke: #3fd0b6; stroke-opacity: .5; }
+.cs-screen-line { stroke: #6fe3cf; stroke-width: 2; stroke-linecap: round; opacity: .8; }
+.cs-knob { fill: #2a2f22; stroke: #8d9372; stroke-width: 1.5; }
+.cs-keys { fill: #2a2f22; }
+.cs-port { fill: #c9a24b; }
+.cs-mast { stroke: #8b949c; stroke-width: 4; stroke-linecap: round; }
+.cs-guy { stroke: #8b949c; stroke-opacity: .5; stroke-width: 1; fill: none; }
+.cs-feed { fill: #59636e; stroke: #a7b0b8; }
+.cs-whip { stroke: #d7dde3; stroke-width: 2.6; stroke-linecap: round; }
+.cs-radial { stroke: #b9c3cd; stroke-width: 1.8; stroke-linecap: round; fill: none; }
+.cs-cable { fill: none; stroke: #0b0f0c; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.cs-power { fill: none; stroke: url(#csFade); stroke-linecap: round; stroke-linejoin: round; }
+.cs-power.ss-flow { stroke-width: 3; }
+.cs-stop.good { stop-color: #3fd0b6; }
+.cs-stop.fair { stop-color: #f2b544; }
+.cs-stop.fail { stop-color: #ff6b6b; }
+.cs-reflect { fill: none; stroke: #f2b544; stroke-width: 2; stroke-dasharray: 3 10; opacity: .75; animation: ss-flow 1.2s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .cs-reflect { animation: none; } }
+.cs-rating { font-family: var(--mono); font-weight: 700; letter-spacing: .08em; }
+.cs-rating.s-good { fill: #4cc38a; }
+.cs-rating.s-fair { fill: #f2b544; }
+.cs-rating.s-fail { fill: #ff6b6b; }
 
 /* Too narrow for the picture without overlaps: the budget list below has every number. */
 @container (max-width: 300px) {
@@ -1695,3 +1722,50 @@ main:has(.map-first) { max-width: none; }
 .up-foot button { min-height: 38px; padding: 0 16px; border-radius: 10px; font-weight: 600; }
 .up-now { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 75%, #7c4dff)); border-color: transparent; }
 .beta-badge { margin-left: 2px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #10140e; background: var(--warning); }
+
+.ps-track { fill: #050a08; fill-opacity: .55; stroke: #b6c79c; stroke-opacity: .35; }
+.ps-slice { fill: #3fd0b6; }
+.ps-slice-g:nth-of-type(even) .ps-slice { fill: #2aa892; }
+.ps-slice-g:nth-of-type(even) .ps-slice.over { fill: #d99a2b; }
+.ps-slice-text { fill: #062a24; font-family: var(--mono); font-weight: 700; pointer-events: none; }
+.ps-loaded { fill: #4cc38a; font-family: var(--mono); font-weight: 700; letter-spacing: .08em; }
+.ps-loaded.ps-over { fill: #f2b544; }
+.ps-slice.over { fill: #f2b544; }
+.ps-slice-g:hover .ps-slice { fill: #6fe3cf; }
+.ps-tick { stroke: #b6c79c; stroke-opacity: .6; }
+.ps-limit { stroke: #f2b544; stroke-width: 2; stroke-dasharray: 4 3; }
+.ps-limit-text { fill: #f2b544; font-family: var(--mono); font-weight: 700; letter-spacing: .06em; }
+.ps-body { fill: #555c41; stroke: #737a58; stroke-width: 1.5; }
+.ps-tank { fill: #7a8061; stroke: #9aa07c; }
+.ps-cap { fill: #2a2f22; }
+.ps-panel { fill: #2a2f22; stroke: #737a58; }
+.ps-outlet { fill: #c9d4b8; opacity: .8; }
+.ps-lamp { fill: #4cc38a; }
+.ps-vent { stroke: #2f3a33; stroke-width: 3; stroke-linecap: round; }
+.ps-frame { fill: none; stroke: #8b949c; stroke-width: 4; stroke-linecap: round; }
+.ps-wheel { fill: #1d2216; stroke: #8b949c; stroke-width: 2; }
+
+/* Unit Converter pictures, in the satellite scene's style */
+.cv-visual { margin: 2px 0 12px; }
+.cv-bg { fill: #0b1626; }
+.cv-tick { stroke: #b6c79c; stroke-opacity: .7; stroke-width: 1.4; }
+.cv-tick.over { stroke: #ff8a8a; }
+.cv-num { fill: #b6c79c; font: 600 9.5px/1 var(--mono); }
+.cv-num.over { fill: #ff8a8a; }
+.cv-arc { fill: none; stroke: #b6c79c; stroke-opacity: .6; stroke-width: 2; }
+.cv-arc.over { stroke: #ff6b6b; stroke-opacity: .8; }
+.cv-needle { stroke: #f4f7fa; stroke-width: 2.4; stroke-linecap: round; }
+.cv-track { fill: #050a08; fill-opacity: .6; stroke: #b6c79c; stroke-opacity: .3; }
+.cv-accepted { fill: #3fd0b6; }
+.cv-reflected { fill: #4cc38a; }
+.cv-reflected.marginal { fill: #f2b544; }
+.cv-reflected.fail { fill: #ff6b6b; }
+.cv-refl { font-family: var(--mono); font-weight: 700; letter-spacing: .06em; fill: #4cc38a; }
+.cv-refl.marginal { fill: #f2b544; }
+.cv-refl.fail { fill: #ff6b6b; }
+.cv-axis { stroke: #b6c79c; stroke-opacity: .5; stroke-width: 2; }
+.cv-fill { stroke: #3fd0b6; stroke-width: 4; stroke-linecap: round; }
+.cv-mark { stroke: #f2b544; stroke-width: 1.6; }
+.cv-mark-text { fill: #f2b544; font: 700 9px/1 var(--mono); letter-spacing: .06em; }
+.cv-pointer { fill: #f4f7fa; }
+.cv-pointer.off { fill: #f2b544; }

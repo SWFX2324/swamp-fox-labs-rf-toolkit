@@ -6,6 +6,7 @@ import { rfIcon } from "../ui/rfIcons";
 import { enhanceFields } from "./fieldHelp";
 import { PANE_ICONS, fitStage, moveModeBar } from "./mapFirst";
 import { powerGuide } from "./helpText";
+import { type PowerSceneInput, powerScene } from "./powerScene";
 import type { Calculator } from ".";
 import { downloadFile } from "./planBar";
 import { fileName } from "../lib/export";
@@ -55,6 +56,7 @@ const template = `
   </div>
 
   <div class="lb-map lb-stage power-equipment">
+      <div class="coax-scene power-scene" data-out="scene" hidden></div>
       <div class="card-head"><h2 class="with-icon">${PANE_ICONS.plug}Equipment</h2><span class="meta" data-out="count"></span></div>
       <p class="note top">For each item, enter the watts from its data plate, or its volts and amps. Save gear you use often with ${BOOKMARK} to add it again later.</p>
       <div class="power-head" aria-hidden="true">
@@ -208,6 +210,23 @@ export const powerPlanCalculator: Calculator = {
       return { name: v("name"), qty: n("qty") ?? 0, volts: n("volts"), amps: n("amps"), watts: n("watts"), ac: v("ac") === "ac", powerFactor: n("pf") ?? 1 };
     };
 
+    // The picture: wide, or a taller frame in a narrow stage. Redrawn when its
+    // shape changes, or always when force is set.
+    let scene: Omit<PowerSceneInput, "wide"> | undefined;
+    let sceneWide: boolean | undefined;
+    const drawScene = (force: boolean) => {
+      const box = out("scene");
+      box.hidden = !scene;
+      if (!scene) return;
+      const wide = box.clientWidth >= 560 || box.clientWidth === 0;
+      if (!force && wide === sceneWide) return;
+      sceneWide = wide;
+      const { svg, ratio } = powerScene({ ...scene, wide });
+      box.innerHTML = svg;
+      box.style.aspectRatio = ratio;
+    };
+    new ResizeObserver(() => drawScene(false)).observe(out("scene"));
+
     // Reads every line, saves the plan, fills in each line's total, and redraws the load and generator results.
     const update = () => {
       items = [...out("items").querySelectorAll<HTMLElement>(".power-item")].map(readRow);
@@ -228,6 +247,19 @@ export const powerPlanCalculator: Calculator = {
       const rec = recommendGenerator(totals, limit());
       out("prompt").textContent = rec ? "" : "Enter each item's watts, or its volts and amps, to size a generator.";
       out("results").hidden = !rec;
+      scene = rec && {
+        segments: items.flatMap((it) => {
+          const load = itemLoad(it);
+          if (!load || !(it.qty > 0)) return [];
+          const watts = load.watts * it.qty;
+          return [{ name: it.name.trim(), share: (watts / totals.watts) * rec.fraction, watts: `${fmt(watts)} W` }];
+        }),
+        fraction: rec.fraction,
+        limit: limit(),
+        totalLoad: totals.watts >= 10_000 ? `${fmt(totals.watts / 1000, 1)} kW` : `${fmt(totals.watts)} W`,
+        generator: `${rec.count > 1 ? `${rec.count} × ` : ""}${rec.set.kw} kW`,
+      };
+      drawScene(true);
       if (!rec) return;
 
       // A fraction as a whole percentage.

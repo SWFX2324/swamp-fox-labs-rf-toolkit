@@ -4,6 +4,7 @@
 import { enhanceFields } from "./fieldHelp";
 import { PANE_ICONS, bandButtons, fitStage, moveModeBar } from "./mapFirst";
 import { coaxGuide } from "./helpText";
+import { type CoaxSceneInput, coaxScene } from "./coaxScene";
 import type { Calculator } from ".";
 import { bandPresets } from "../lib/antenna";
 import { tabStateToSave, tabValues } from "../lib/appSettings";
@@ -92,6 +93,7 @@ const template = `
   </div>
 
   <div class="lb-map lb-stage">
+    <div class="coax-scene" data-out="scene"></div>
     <div class="card-head"><h2 class="with-icon">${PANE_ICONS.budget}Compare cables</h2></div>
       <div class="table-wrap">
         <table class="ledger compare">
@@ -191,6 +193,23 @@ export const coaxLossCalculator: Calculator = {
     };
     fill(loadState());
 
+    // The picture: wide, or a taller frame in a narrow stage. Redrawn when its
+    // shape changes, or always when force is set.
+    let scene: Omit<CoaxSceneInput, "wide"> | undefined;
+    let sceneWide: boolean | undefined;
+    const drawScene = (force: boolean) => {
+      const box = out("scene");
+      box.hidden = !scene;
+      if (!scene) return;
+      const wide = box.clientWidth >= 560 || box.clientWidth === 0;
+      if (!force && wide === sceneWide) return;
+      sceneWide = wide;
+      const { svg, ratio } = coaxScene({ ...scene, wide });
+      box.innerHTML = svg;
+      box.style.aspectRatio = ratio;
+    };
+    new ResizeObserver(() => drawScene(false)).observe(out("scene"));
+
     // Reads the inputs, saves them, and redraws every result.
     const update = () => {
       const state: Record<string, string> = {};
@@ -223,6 +242,8 @@ export const coaxLossCalculator: Calculator = {
         for (const n of ["loss", "lossSub", "pout", "poutSub", "swrIn", "swrInSub", "vf", "vfSub"]) out(n).textContent = "—";
         out("compare").replaceChildren();
         out("warn").hidden = true;
+        scene = undefined;
+        drawScene(true);
         return;
       }
 
@@ -254,6 +275,19 @@ export const coaxLossCalculator: Calculator = {
         swr > 1 ? `The antenna is really ${fmt(swr, 1)}:1; line loss hides some of it` : "Matched antenna";
       out("vf").textContent = selected.vf.toFixed(2);
       out("vfSub").textContent = `${fmt(lengthM / selected.vf / (299_792_458 / freqHz), 2)} λ long`;
+
+      const lengthText = `${field("runLength").value} ${field("lengthUnit").value}`;
+      scene = {
+        powerIn: formatWatts(pinW),
+        powerOut: formatWatts(pinW * mine.delivered),
+        delivered: mine.delivered,
+        rating: r.text,
+        ratingCls: r.cls,
+        lossDb: mine.total,
+        run: `${lengthText} ${selected.name}`,
+        swr,
+      };
+      drawScene(true);
 
       const warn = out("warn");
       warn.hidden = !beyondCableRange(selected, freqHz);

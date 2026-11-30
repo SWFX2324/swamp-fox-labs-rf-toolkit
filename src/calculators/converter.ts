@@ -5,6 +5,7 @@
 import { enhanceFields } from "./fieldHelp";
 import { PANE_ICONS } from "./mapFirst";
 import { converterGuide } from "./helpText";
+import { decibelVisual, gainVisual, mismatchVisual, sMeterVisual } from "./converterVisuals";
 import type { Calculator } from ".";
 import {
   dbToPowerRatio,
@@ -42,6 +43,8 @@ interface Card {
   initial: number;
   fields: Field[];
   outputs?(c: number): [string, string][];
+  /** A small picture of the value, drawn from the card's common unit. */
+  visual?(c: number): string;
   note?: string;
 }
 
@@ -77,6 +80,7 @@ const cards: Card[] = [
       ["S-meter, HF", sMeter(c, "hf")],
       ["S-meter, VHF and up", sMeter(c, "vhf")],
     ],
+    visual: sMeterVisual,
     note: "S-meter by the IARU standard: S9 is −73 dBm on HF and −93 dBm above 30 MHz, 6 dB per S-unit. Real radios vary.",
   },
   {
@@ -95,6 +99,7 @@ const cards: Card[] = [
       ["Power reflected", pct(c * c)],
       ["Power accepted", pct(1 - c * c)],
     ],
+    visual: mismatchVisual,
   },
   {
     id: "gain",
@@ -107,6 +112,7 @@ const cards: Card[] = [
     ],
     // The gain as a plain power ratio.
     outputs: (c) => [["Power gain over isotropic", `×${num(dbToPowerRatio(c))}`]],
+    visual: gainVisual,
     note: "A half-wave dipole is 2.15 dBi. Gain quoted in dBd reads 2.15 lower than the same antenna in dBi.",
   },
   {
@@ -119,6 +125,7 @@ const cards: Card[] = [
       { name: "pr", label: "Power ratio", unit: "×", to: positive((v) => 10 * Math.log10(v)), from: dbToPowerRatio },
       { name: "vr", label: "Voltage ratio", unit: "×", to: positive((v) => 20 * Math.log10(v)), from: dbToVoltageRatio },
     ],
+    visual: decibelVisual,
   },
 ];
 
@@ -163,6 +170,7 @@ export const converterCalculator: Calculator = {
       section.dataset.card = card.id;
       section.innerHTML = `
         <div class="card-head"><h2 class="with-icon">${PANE_ICONS[card.icon]}${card.title}</h2></div>
+        ${card.visual ? `<div class="cv-visual" data-out="${card.id}-visual"></div>` : ""}
         <div class="fields">
           ${card.fields
             .map(
@@ -186,6 +194,8 @@ export const converterCalculator: Calculator = {
       // one being typed in) and redraws the card's extra results.
       const refill = (canonical: number, except?: Field) => {
         for (const f of card.fields) if (f !== except) input(f).value = num(f.from(canonical));
+        const pic = section.querySelector<HTMLElement>(`[data-out="${card.id}-visual"]`);
+        if (pic && card.visual) pic.innerHTML = card.visual(canonical);
         const out = section.querySelector<HTMLElement>(`[data-out="${card.id}-outputs"]`);
         if (out && card.outputs) {
           out.innerHTML = card.outputs(canonical)
