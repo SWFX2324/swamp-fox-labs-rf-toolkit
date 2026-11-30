@@ -100,9 +100,9 @@ export function coaxScene(i: CoaxSceneInput): { svg: string; ratio: string } {
   <svg class="ss cs" viewBox="0 0 ${w} ${h}" role="img" aria-label="${i.powerIn} in, ${fmt(i.lossDb)} dB lost, ${i.powerOut} at the antenna, ${i.rating}">
     <defs>
       <linearGradient id="csSky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#070d18"/>
-        <stop offset="0.7" stop-color="#14263d"/>
-        <stop offset="1" stop-color="#2a4560"/>
+        <stop offset="0" class="sky-top"/>
+        <stop offset="0.7" class="sky-mid"/>
+        <stop offset="1" class="sky-low"/>
       </linearGradient>
       <linearGradient id="csFade" gradientUnits="userSpaceOnUse" x1="${portX.toFixed(1)}" y1="0" x2="${upX.toFixed(1)}" y2="0">
         <stop offset="0" class="cs-stop ${status}" stop-opacity="1"/>

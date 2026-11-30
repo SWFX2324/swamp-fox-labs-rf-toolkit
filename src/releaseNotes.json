@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "2026.11.29.2",
+      "date": "2026-11-29",
+      "notes": {
+        "feature": [
+          "The pictures' sky follows the time of day: morning, afternoon or night (warm colors again around sunset). Pick one yourself under Settings, Picture sky."
+        ],
+        "fix": [
+          "The converter's S-meter reads Above S9+60 instead of a very large number."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.11.29.1",
       "date": "2026-11-29",
       "notes": {

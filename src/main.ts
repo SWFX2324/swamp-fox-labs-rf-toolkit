@@ -8,6 +8,10 @@ import { renderHome } from "./calculators/home";
 import { THEME_EVENT, isDarkTheme } from "./calculators/theme";
 import { type CoordFormat, getCoordFormat, setCoordFormat } from "./lib/coords";
 import { COORD_EVENT } from "./calculators/settings";
+import { startSky } from "./calculators/skyTheme";
+
+// The pictures' sky: morning, afternoon or night, by the clock unless Settings picks one.
+startSky();
 
 // The dev branch's build lives under /beta/: mark it in the header and in the
 // tab title, so it can't be mistaken for the stable site.

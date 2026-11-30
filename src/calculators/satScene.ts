@@ -300,9 +300,9 @@ export function satScene(i: SceneInput): { svg: string; ratio: string } {
   <svg class="ss" viewBox="0 0 ${w} ${h}" role="img" aria-label="Return margin ${fmt(i.ret.marginDb)} dB, ${i.ret.rating}. Forward margin ${fmt(i.fwd.marginDb)} dB, ${i.fwd.rating}.">
     <defs>
       <linearGradient id="ssSky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#070d18"/>
-        <stop offset="0.65" stop-color="#14263d"/>
-        <stop offset="1" stop-color="#2a4560"/>
+        <stop offset="0" class="sky-top"/>
+        <stop offset="0.65" class="sky-mid"/>
+        <stop offset="1" class="sky-low"/>
       </linearGradient>
       <pattern id="ssGrid" width="40" height="40" patternUnits="userSpaceOnUse">
         <path d="M40 0 H0 V40" fill="none" class="ss-grid"/>

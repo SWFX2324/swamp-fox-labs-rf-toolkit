@@ -1,6 +1,8 @@
 // The Settings tab: the defaults the Link Analysis, Mesh Planner and Coverage
 // Analysis start from. Changing a field on a tab still overrides it there.
 
+import { getSkyChoice, setSkyChoice } from "./skyTheme";
+import { asSkyChoice } from "../lib/sky";
 import type { Calculator } from ".";
 import { type AppSettings, connectorsDb, fieldNumber, inUnit } from "../lib/appSettings";
 import { type CoordFormat, getCoordFormat, setCoordFormat } from "../lib/coords";
@@ -107,6 +109,9 @@ const template = `
         <label>Coordinates
           <select name="coordFormat"><option value="latlon">Lat/Lon</option><option value="mgrs">MGRS</option></select>
         </label>
+        <label>Picture sky
+          <select name="sky"><option value="auto">Auto (by time of day)</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="night">Night</option></select>
+        </label>
       </div>
     </section>
   </div>
@@ -149,6 +154,7 @@ export const settingsCalculator: Calculator = {
       field("defaultHeight").value = inUnit(s.defaultHeightM, s.heightUnit);
       field("treeHeight").value = inUnit(s.treeHeightM, s.heightUnit);
       field("coordFormat").value = getCoordFormat();
+      field("sky").value = getSkyChoice();
       for (const u of form.querySelectorAll("[data-height-unit]")) u.textContent = s.heightUnit;
     };
 
@@ -231,7 +237,7 @@ export const settingsCalculator: Calculator = {
 
     form.addEventListener("input", (e) => {
       const target = e.target as HTMLElement;
-      if (target === field("coordFormat")) return;
+      if (target === field("coordFormat") || target === field("sky")) return;
       if (target === field("heightUnit")) {
         // A unit change converts the shown heights; the stored meters don't move.
         const s = { ...getSettings(), heightUnit: field("heightUnit").value as AppSettings["heightUnit"] };
@@ -245,6 +251,7 @@ export const settingsCalculator: Calculator = {
       summarize(s);
     });
     form.addEventListener("change", (e) => {
+      if (e.target === field("sky")) setSkyChoice(asSkyChoice(field("sky").value));
       if (e.target === field("coordFormat")) {
         setCoordFormat(field("coordFormat").value as CoordFormat);
         window.dispatchEvent(new Event(COORD_EVENT));
@@ -254,6 +261,7 @@ export const settingsCalculator: Calculator = {
     twoTap(form.querySelector<HTMLButtonElement>('[data-action="reset"]')!, "Tap again to reset settings", () => {
       resetSettings();
       setCoordFormat("latlon");
+      setSkyChoice("auto");
       window.dispatchEvent(new Event(COORD_EVENT));
       fill(getSettings());
       summarize(getSettings());

@@ -33,14 +33,14 @@ export function bannerArt(): string {
   <svg class="ss bn" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
     <defs>
       <linearGradient id="bnSky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#070d18"/>
-        <stop offset="0.7" stop-color="#14263d"/>
-        <stop offset="1" stop-color="#2a4560"/>
+        <stop offset="0" class="sky-top"/>
+        <stop offset="0.7" class="sky-mid"/>
+        <stop offset="1" class="sky-low"/>
       </linearGradient>
       <linearGradient id="bnFade" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0" stop-color="#070d18" stop-opacity=".92"/>
-        <stop offset="0.45" stop-color="#070d18" stop-opacity=".35"/>
-        <stop offset="0.7" stop-color="#070d18" stop-opacity="0"/>
+        <stop offset="0" class="sky-top" stop-opacity=".92"/>
+        <stop offset="0.45" class="sky-top" stop-opacity=".35"/>
+        <stop offset="0.7" class="sky-top" stop-opacity="0"/>
       </linearGradient>
     </defs>
     <rect width="${W}" height="${H}" fill="url(#bnSky)"/>

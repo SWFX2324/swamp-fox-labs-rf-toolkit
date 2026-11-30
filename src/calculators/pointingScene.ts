@@ -90,8 +90,8 @@ function compass(v: PointingView): string {
   <svg class="ss sp" viewBox="0 0 ${W} ${h}" role="img" aria-label="Azimuth ${fmt(v.azTrue)} degrees true, ${fmt(v.azMag)} degrees on a compass">
     <defs>
       <radialGradient id="spDial" cx="0.5" cy="0.52" r="0.7">
-        <stop offset="0" stop-color="#16283e"/>
-        <stop offset="1" stop-color="#070d18"/>
+        <stop offset="0" class="sky-mid"/>
+        <stop offset="1" class="sky-top"/>
       </radialGradient>
     </defs>
     <rect width="${W}" height="${h}" fill="url(#spDial)"/>
@@ -148,9 +148,9 @@ function sideView(v: PointingView): string {
   <svg class="ss sp" viewBox="0 0 ${W} ${h}" role="img" aria-label="Dish tilted ${fmt(v.elevation)} degrees above the horizon">
     <defs>
       <linearGradient id="spSky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#070d18"/>
-        <stop offset="0.7" stop-color="#14263d"/>
-        <stop offset="1" stop-color="#2a4560"/>
+        <stop offset="0" class="sky-top"/>
+        <stop offset="0.7" class="sky-mid"/>
+        <stop offset="1" class="sky-low"/>
       </linearGradient>
     </defs>
     <rect width="${W}" height="${h}" fill="url(#spSky)"/>

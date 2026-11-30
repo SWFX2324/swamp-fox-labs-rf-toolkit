@@ -129,12 +129,12 @@ button, select, input { font: inherit; color: inherit; }
 .home-group { margin-top: 22px; }
 .home-group-title { margin: 0 0 10px; font: 700 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 /* Banner across the top of Home and About, in the tools' night-sky style */
-.banner { position: relative; overflow: hidden; border-radius: var(--radius); min-height: 190px; display: flex; align-items: center; background: #070d18; }
+.banner { position: relative; overflow: hidden; border-radius: var(--radius); min-height: 190px; display: flex; align-items: center; background: var(--sky-top); }
 .banner .bn { position: absolute; inset: 0; width: 100%; height: 100%; }
 .banner-text { position: relative; padding: 26px 28px; max-width: 520px; }
 .banner-text h1 { margin: 0 0 8px; font-size: 26px; line-height: 1.15; color: #f4f7fa; letter-spacing: -.01em; }
-.banner-text p { margin: 0; font-size: 14px; line-height: 1.5; color: #c9d4b8; }
-.banner-meta { display: inline-block; margin-top: 12px; font: 600 11px/1 var(--mono); letter-spacing: .08em; color: #b6c79c; text-transform: uppercase; }
+.banner-text p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--sky-hud-strong); }
+.banner-meta { display: inline-block; margin-top: 12px; font: 600 11px/1 var(--mono); letter-spacing: .08em; color: var(--sky-hud); text-transform: uppercase; }
 .bn-mast { stroke: #8b949c; stroke-width: 2.5; stroke-linecap: round; }
 .bn-node { fill: #6fe3cf; }
 .bn-link { stroke: #3fd0b6; fill: none; }
@@ -143,7 +143,7 @@ button, select, input { font: inherit; color: inherit; }
 .about-wrap .banner { margin-bottom: 14px; min-height: 150px; }
 @media (max-width: 640px) {
   .banner { min-height: 200px; align-items: flex-start; }
-  .banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7, 13, 24, .9) 0%, rgba(7, 13, 24, .6) 50%, rgba(7, 13, 24, 0) 80%); }
+  .banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, var(--sky-shade) 0%, transparent 80%); }
   .banner-text { z-index: 1; }
   .banner-text { padding: 20px 18px; }
   .banner-text h1 { font-size: 22px; }
@@ -487,14 +487,15 @@ button.secondary:hover { border-color: var(--accent); }
 .sat-link .lb-stage { container-type: inline-size; }
 .ss { display: block; width: 100%; height: auto; }
 .ss-stars circle { fill: #d7e6ff; }
-.ss-far { fill: #22302b; }
-.ss-mid { fill: #1b2620; }
-.ss-near { fill: #1e2318; stroke: #4a553a; stroke-width: 1.5; }
+.ss-stars { opacity: var(--sky-stars); }
+.ss-far { fill: var(--sky-far); }
+.ss-mid { fill: var(--sky-ridge); }
+.ss-near { fill: var(--sky-ground); stroke: var(--sky-ground-edge); stroke-width: 1.5; }
 .ss-grid { stroke: #9fb38a; stroke-opacity: .07; stroke-width: 1; }
 .ss-bracket { fill: none; stroke: #b6c79c; stroke-opacity: .55; stroke-width: 2; }
 .ss-panel-bg { fill: #050a08; fill-opacity: .55; stroke: #b6c79c; stroke-opacity: .18; }
 .ss-panel-edge { fill: none; stroke: #b6c79c; stroke-opacity: .7; stroke-width: 1.6; }
-.ss-hud { fill: #b6c79c; font-family: var(--mono); letter-spacing: .04em; }
+.ss-hud { fill: var(--sky-hud); font-family: var(--mono); letter-spacing: .04em; }
 .ss-reticle { fill: none; stroke: #b6c79c; stroke-opacity: .35; stroke-width: 1.2; stroke-dasharray: 3 5; }
 .ss-reticle-tick { stroke: #b6c79c; stroke-opacity: .6; stroke-width: 1.6; }
 /* The portable terminal in field colors. */
@@ -532,7 +533,7 @@ button.secondary:hover { border-color: var(--accent); }
 .ss-ret-text { fill: #8fc0ff; }
 .ss-fwd-text { fill: #6fe3cf; }
 .ss-tag { font-family: var(--mono); font-weight: 700; letter-spacing: .1em; }
-.ss-place { fill: #c9d4b8; font-family: var(--mono); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.ss-place { fill: var(--sky-hud-strong); font-family: var(--mono); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 .ss-dir { font-family: var(--mono); font-weight: 700; letter-spacing: .1em; }
 .ss-weaker { fill: #f2b544; font-family: var(--mono); font-weight: 700; letter-spacing: .08em; }
 .ss-leg { stroke: #7d8894; stroke-width: 4; stroke-linecap: round; fill: none; }
@@ -557,13 +558,37 @@ button.secondary:hover { border-color: var(--accent); }
 .ss-readout.s-marginal .ss-rating { fill: #f2b544; }
 .ss-readout.s-fail .ss-rating { fill: #ff6b6b; }
 .ss-readout.s-fail .ss-big { fill: #ff8a8a; }
+/* The pictures' sky: night (the default), morning or afternoon, set on the
+   root element by skyTheme.ts. Every scene reads these. */
+:root {
+  --sky-top: #070d18; --sky-mid: #14263d; --sky-low: #2a4560; --sky-card: #0b1626;
+  --sky-stars: 1; --sky-far: #22302b; --sky-ridge: #1b2620; --sky-ground: #1e2318; --sky-ground-edge: #4a553a;
+  --sky-hud: #b6c79c; --sky-hud-strong: #c9d4b8; --sky-halo: transparent; --sky-shade: rgba(7, 13, 24, .85);
+}
+:root[data-sky="morning"] {
+  --sky-top: #22336a; --sky-mid: #8a6c9c; --sky-low: #f2a46e; --sky-card: #24345c;
+  --sky-stars: .35; --sky-far: #46405a; --sky-ridge: #332f45; --sky-ground: #2a2a2c; --sky-ground-edge: #5a5560;
+  --sky-hud: #e6e9d6; --sky-hud-strong: #f1ecdf; --sky-halo: rgba(12, 14, 34, .5); --sky-shade: rgba(20, 26, 52, .82);
+}
+:root[data-sky="afternoon"] {
+  --sky-top: #2a66ad; --sky-mid: #4a8dcb; --sky-low: #9ccae8; --sky-card: #2c66a8;
+  --sky-stars: 0; --sky-far: #5b7b5d; --sky-ridge: #47664a; --sky-ground: #3c5531; --sky-ground-edge: #6d8c50;
+  --sky-hud: #f2f7ec; --sky-hud-strong: #ffffff; --sky-halo: rgba(8, 26, 48, .55); --sky-shade: rgba(22, 60, 108, .8);
+}
+.sky-top { stop-color: var(--sky-top); }
+.sky-mid { stop-color: var(--sky-mid); }
+.sky-low { stop-color: var(--sky-low); }
+/* On the lighter skies, text gets a soft dark halo so it stays readable. */
+:root[data-sky="morning"] .ss text:not(.ps-slice-text), :root[data-sky="afternoon"] .ss text:not(.ps-slice-text) { paint-order: stroke; stroke: var(--sky-halo); stroke-width: 3px; stroke-linejoin: round; }
+:root[data-sky="morning"] .banner-text, :root[data-sky="afternoon"] .banner-text { text-shadow: 0 1px 3px var(--sky-halo); }
+
 /* Terminal Pointing pictures, in the satellite scene's style */
 .pointing-scene { display: grid; gap: 6px; margin-bottom: 12px; }
 .pointing-scene .sp { border-radius: 10px; }
 .sp-face { fill: #050a08; fill-opacity: .45; stroke: #b6c79c; stroke-opacity: .5; stroke-width: 1.4; }
 .sp-tick { stroke: #b6c79c; stroke-opacity: .45; stroke-width: 1; }
 .sp-tick.major { stroke-opacity: .85; stroke-width: 1.6; }
-.sp-num { fill: #b6c79c; fill-opacity: .8; font: 500 9.5px/1 var(--mono); }
+.sp-num { fill: var(--sky-hud); fill-opacity: .8; font: 500 9.5px/1 var(--mono); }
 .sp-cardinal { fill: #e4ead9; font: 700 14px/1 var(--mono); }
 .sp-cardinal.north { fill: #ff8a8a; }
 .sp-sweep { fill: #3fd0b6; fill-opacity: .12; stroke: #3fd0b6; stroke-opacity: .5; stroke-width: 1; }
@@ -1770,10 +1795,10 @@ main:has(.map-first) { max-width: none; }
 
 /* Unit Converter pictures, in the satellite scene's style */
 .cv-visual { margin: 2px 0 12px; }
-.cv-bg { fill: #0b1626; }
+.cv-bg { fill: var(--sky-card); }
 .cv-tick { stroke: #b6c79c; stroke-opacity: .7; stroke-width: 1.4; }
 .cv-tick.over { stroke: #ff8a8a; }
-.cv-num { fill: #b6c79c; font: 600 9.5px/1 var(--mono); }
+.cv-num { fill: var(--sky-hud); font: 600 9.5px/1 var(--mono); }
 .cv-num.over { fill: #ff8a8a; }
 .cv-arc { fill: none; stroke: #b6c79c; stroke-opacity: .6; stroke-width: 2; }
 .cv-arc.over { stroke: #ff6b6b; stroke-opacity: .8; }

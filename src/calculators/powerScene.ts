@@ -92,9 +92,9 @@ export function powerScene(i: PowerSceneInput): { svg: string; ratio: string } {
   <svg class="ss ps" viewBox="0 0 ${w} ${h}" role="img" aria-label="Total load ${esc(i.totalLoad)} on a ${esc(i.generator)} generator, ${Math.round(i.fraction * 100)}% loaded">
     <defs>
       <linearGradient id="psSky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#070d18"/>
-        <stop offset="0.7" stop-color="#14263d"/>
-        <stop offset="1" stop-color="#2a4560"/>
+        <stop offset="0" class="sky-top"/>
+        <stop offset="0.7" class="sky-mid"/>
+        <stop offset="1" class="sky-low"/>
       </linearGradient>
     </defs>
     <rect width="${w}" height="${h}" fill="url(#psSky)"/>
