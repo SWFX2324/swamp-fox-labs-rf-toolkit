@@ -100,6 +100,12 @@ const template = (scope: PresetScope) => `
       <label data-mesh-only>Channel width
         <span class="input-unit"><input name="bandwidth" type="number" inputmode="decimal" step="any" min="0" placeholder="Not set" /><span class="unit">MHz</span></span>
       </label>
+      <label data-mesh-only>Protocol efficiency
+        <span class="input-unit"><input name="efficiency" type="number" inputmode="decimal" step="any" min="5" max="100" placeholder="65" /><span class="unit">%</span></span>
+      </label>
+      <label data-mesh-only>Delay per hop
+        <span class="input-unit"><input name="hopDelay" type="number" inputmode="decimal" step="any" min="0" placeholder="5" /><span class="unit">ms</span></span>
+      </label>
       <label class="check wide" data-mesh-only><input name="sharedChannel" type="checkbox" /> Nodes share one channel (each hop takes its turn on the air)</label>
     </div>
     <h3 class="preset-sub">Rate ladder</h3>
@@ -208,6 +214,8 @@ export function openPresetManager(scope: PresetScope, onPicked?: (id: string) =>
     input("sens").value = p?.sens ?? "";
     input("hopLimit").value = p?.hopLimit ?? "";
     input("bandwidth").value = p?.bandwidth ?? "";
+    input("efficiency").value = p?.efficiency ?? "";
+    input("hopDelay").value = p?.hopDelay ?? "";
     (input("sharedChannel") as HTMLInputElement).checked = p?.sharedChannel ?? true;
     input("rateUnit").value = p?.rateUnit ?? "kbps";
     for (const s of p?.rates ?? []) rateRow(s.rate, s.sens, s.name ?? "");
@@ -268,6 +276,8 @@ export function openPresetManager(scope: PresetScope, onPicked?: (id: string) =>
       sens: input("sens").value.trim(),
       hopLimit: input("hopLimit").value.trim(),
       bandwidth: input("bandwidth").value.trim(),
+      efficiency: input("efficiency").value.trim(),
+      hopDelay: input("hopDelay").value.trim(),
       sharedChannel: (input("sharedChannel") as HTMLInputElement).checked,
       rateUnit: input("rateUnit").value,
       rates,

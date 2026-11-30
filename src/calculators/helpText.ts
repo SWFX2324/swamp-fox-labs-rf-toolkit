@@ -112,6 +112,10 @@ export const meshGuide: FieldGuide = {
     environment: shared.environment,
     treeHeight: shared.treeHeight,
     height: `${shared.height} Each node can override it in the node list.`,
+    trafficPattern:
+      "What the mesh carries, to estimate how busy the air gets. Everyone to a gateway: each node sends to one node, like video to a command post. Voice net: one talker heard by all, each node sending it on once. Custom flows: streams you list. Every transmission keeps the air busy at every node that can hear it.",
+    gwRate: "What each node sends to the gateway, as user data.",
+    voiceRate: "The voice stream's data rate, such as a digital voice codec's.",
     chanWidth:
       "The channel width to plan at. The preset's rates and sensitivities are for the width it was entered at; at another width they scale: twice the width carries twice the rate and needs 3 dB more signal. Blank uses the preset's width.",
     placeGoal:

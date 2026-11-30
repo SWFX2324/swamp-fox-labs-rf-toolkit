@@ -41,6 +41,10 @@ export interface RadioPreset {
   rates: RateStep[];
   /** The channel width the ladder's rates and sensitivities are for, MHz, as typed. */
   bandwidth?: string;
+  /** Share of the over-the-air rate left for user data after protocol overhead, percent, as typed. */
+  efficiency?: string;
+  /** Fixed delay each hop adds (queuing, scheduling, processing), ms, as typed. */
+  hopDelay?: string;
   /** Most hops a message may take; blank for no limit. */
   hopLimit?: string;
   /** True when every hop takes turns on one channel, so each hop costs airtime. */
@@ -87,7 +91,7 @@ export function cleanPreset(raw: unknown): RadioPreset | undefined {
     rates,
     sharedChannel: r.sharedChannel !== false,
   };
-  for (const k of ["freq", "power", "gain", "cable", "sens", "hopLimit", "bandwidth"] as const) {
+  for (const k of ["freq", "power", "gain", "cable", "sens", "hopLimit", "bandwidth", "efficiency", "hopDelay"] as const) {
     const v = numText(r[k]);
     if (v) out[k] = v;
   }
@@ -196,6 +200,24 @@ export function linkRateLines(
     if (typical && typical !== solid) lines.push(`Typically ${rungWords(typical)}`);
   }
   return lines;
+}
+
+/** Protocol efficiency when a preset doesn't set one, percent: a typical share of the air rate left for user data. */
+export const DEFAULT_EFFICIENCY = 65;
+/** Delay per hop when a preset doesn't set one, ms. */
+export const DEFAULT_HOP_DELAY_MS = 5;
+
+/** The preset's protocol efficiency as a fraction (5% to 100%), or the default. */
+export function efficiencyOf(p: RadioPreset | undefined): number {
+  const v = Number(p?.efficiency);
+  return (v >= 5 && v <= 100 ? v : DEFAULT_EFFICIENCY) / 100;
+}
+
+/** The preset's delay per hop, ms (0 to 1000), or the default. */
+export function hopDelayOf(p: RadioPreset | undefined): number {
+  const raw = p?.hopDelay;
+  const v = Number(raw);
+  return raw !== undefined && raw !== "" && v >= 0 && v <= 1000 ? v : DEFAULT_HOP_DELAY_MS;
 }
 
 /** The hop limit as a number, or undefined for none. */

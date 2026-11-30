@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "2026.11.30.2",
+      "date": "2026-11-30",
+      "notes": {
+        "feature": [
+          "Mesh: weak points. It names any node whose loss would cut others off, and the relay most routes between other nodes pass through.",
+          "Mesh presets: protocol efficiency (65% unless you set it) and delay per hop (5 ms). End-to-end throughput is now user data after overhead, and each route shows its latency.",
+          "Mesh: a Traffic pane estimates how busy the air gets: everyone to a gateway, a voice net, or flows you list. Every transmission keeps the air busy at every node that hears it; over about 70% it warns of delays, and over 100% it says the traffic doesn't fit."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.11.30.1",
       "date": "2026-11-30",
       "notes": {

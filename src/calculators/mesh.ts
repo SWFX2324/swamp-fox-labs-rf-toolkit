@@ -36,7 +36,8 @@ import { createPathStore, pathKey } from "../lib/pathStore";
 import { type ProfileStatus, analyzeProfile, sampleCount } from "../lib/profile";
 import { drawProfile } from "./terrain";
 import type { EditField } from "../lib/scene3d";
-import { type RadioPreset, type Route, bestRoutes, formatRate, hopLimit, ladder, linkRateLines, rateAt } from "../lib/radioPresets";
+import { type RadioPreset, type Route, bestRoutes, efficiencyOf, formatRate, hopDelayOf, hopLimit, ladder, linkRateLines, rateAt } from "../lib/radioPresets";
+import { type Flow, flowLoad, routeLatencyMs, routePaths, voiceNetLoad, weakPoints } from "../lib/meshNetwork";
 import { PRESETS_EVENT, adoptPreset, loadPresets, openPresetManager, presetsEventFor } from "./presetManager";
 import {
   type DistanceUnit,
@@ -223,6 +224,38 @@ const template = `
       </div>
       <p class="note" data-out="placeStatus" role="status"></p>`)}
 
+    ${pane("traffic", "gauge", "Traffic", `
+      <div class="fields">
+        <label class="wide">Pattern
+          <select name="trafficPattern">
+            <option value="none">None</option>
+            <option value="gateway">Everyone to a gateway</option>
+            <option value="voice">Voice net</option>
+            <option value="custom">Custom flows</option>
+          </select>
+        </label>
+        <label data-traffic="gateway">Gateway
+          <select data-out="gateway" aria-label="Gateway node"></select>
+        </label>
+        <label data-traffic="gateway">Each node sends
+          <span class="input-unit">
+            <input name="gwRate" type="number" inputmode="decimal" step="any" min="0" />
+            <select name="gwRateUnit"><option>kbps</option><option>Mbps</option></select>
+          </span>
+        </label>
+        <label data-traffic="voice">Voice rate
+          <span class="input-unit">
+            <input name="voiceRate" type="number" inputmode="decimal" step="any" min="0" />
+            <span class="unit">kbps</span>
+          </span>
+        </label>
+      </div>
+      <div class="flow-list" data-traffic="custom">
+        <div data-out="flows"></div>
+        <button type="button" class="secondary" data-action="addFlow">Add flow</button>
+      </div>
+      <p class="note" data-out="trafficNote"></p>`)}
+
     ${pane("env", "env", "Environment", `
       <div class="fields">
         <label class="wide">Environment
@@ -270,9 +303,12 @@ const template = `
       <div data-out="results" hidden>
         <p class="callout" data-out="split" hidden></p>
         <p class="callout" data-out="hopNote" hidden></p>
+        <p class="callout" data-out="weak" hidden></p>
+        <p class="callout" data-out="loadNote" hidden></p>
         <div class="tiles">
           <div class="tile"><span class="label">Links up</span><span class="value" data-out="up"></span><span class="sub" data-out="upSub"></span></div>
           <div class="tile"><span class="label">Most hops</span><span class="value" data-out="hops"></span><span class="sub" data-out="hopsSub"></span></div>
+          <div class="tile" data-out="loadTile" hidden><span class="label">Busiest air</span><span class="value" data-out="load"></span><span class="sub" data-out="loadSub"></span></div>
           <div class="tile" data-out="thruTile" hidden><span class="label">Slowest pair, end to end</span><span class="value" data-out="thru"></span><span class="sub" data-out="thruSub"></span></div>
         </div>
         <div class="table-wrap">
@@ -282,11 +318,12 @@ const template = `
           </table>
         </div>
         <p class="note links-note">Each link is rated on its weaker direction. Tap a link for its terrain profile.</p>
+        <p class="note" data-out="relayLoad" hidden></p>
         <details class="routes" data-out="routesWrap" hidden>
           <summary>End-to-end throughput for every pair</summary>
           <div class="table-wrap">
             <table class="ledger">
-              <thead><tr><th>Between</th><th class="num">Hops</th><th class="num">Throughput</th></tr></thead>
+              <thead><tr><th>Between</th><th class="num">Hops</th><th class="num">Throughput</th><th class="num">Latency</th></tr></thead>
               <tbody data-out="routes"></tbody>
             </table>
           </div>
@@ -305,6 +342,10 @@ function currentSettingDefaults(): Record<string, string> {
     ...legacySettingDefaults,
     // Blank plans at the width the preset's ladder was entered at.
     chanWidth: "",
+    trafficPattern: "none",
+    gwRate: "1",
+    gwRateUnit: "Mbps",
+    voiceRate: "16",
     fade: s.fade,
     gain: s.gain,
     cable: s.cableAndConnectors,
@@ -316,16 +357,34 @@ function currentSettingDefaults(): Record<string, string> {
 }
 
 /** The saved plan: settings checked against the defaults (see tabValues) and nodes with real coordinates, at most MAX_NODES. */
-function loadState(settingDefaults: Record<string, string>): { settings: Record<string, string>; nodes: MeshNode[] } {
+function loadState(settingDefaults: Record<string, string>): { settings: Record<string, string>; nodes: MeshNode[]; traffic: SavedTraffic } {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
     const nodes = Array.isArray(saved.nodes)
       ? saved.nodes.filter((n: MeshNode) => Number.isFinite(n?.lat) && Number.isFinite(n?.lon)).slice(0, MAX_NODES)
       : [];
-    return { settings: tabValues(saved.settings, settingDefaults, legacySettingDefaults), nodes };
+    return { settings: tabValues(saved.settings, settingDefaults, legacySettingDefaults), nodes, traffic: cleanTraffic(saved.traffic, nodes.length) };
   } catch {
-    return { settings: { ...settingDefaults }, nodes: [] };
+    return { settings: { ...settingDefaults }, nodes: [], traffic: { gateway: 0, flows: [] } };
   }
+}
+
+/** The traffic setup as saved: nodes by their place in the list. */
+interface SavedTraffic {
+  gateway: number;
+  flows: { from: number; to: number; rate: string; unit: string }[];
+}
+
+/** Saved traffic checked against the node list: in-range nodes, number rates, at most 20 flows. */
+function cleanTraffic(raw: unknown, n: number): SavedTraffic {
+  const t = (typeof raw === "object" && raw ? raw : {}) as Record<string, unknown>;
+  const ok = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < n;
+  const flows = (Array.isArray(t.flows) ? t.flows : []).slice(0, 20).flatMap((f) => {
+    const r = f as Record<string, unknown>;
+    const rate = typeof r?.rate === "string" && Number.isFinite(Number(r.rate)) ? r.rate.slice(0, 12) : "";
+    return ok(r?.from) && ok(r?.to) ? [{ from: r.from as number, to: r.to as number, rate, unit: r.unit === "Mbps" ? "Mbps" : "kbps" }] : [];
+  });
+  return { gateway: ok(t.gateway) ? (t.gateway as number) : 0, flows };
 }
 
 
@@ -389,6 +448,9 @@ export const meshCalculator: Calculator = {
 
     const state = loadState(settingDefaults);
     let nodes = state.nodes;
+    // Traffic: the gateway node and custom flows, held by node so they follow the list as it changes.
+    let gatewayNode: MeshNode | undefined = nodes[state.traffic.gateway];
+    let flows: { from: MeshNode; to: MeshNode; rate: string; unit: string }[] = state.traffic.flows.map((f) => ({ from: nodes[f.from], to: nodes[f.to], rate: f.rate, unit: f.unit }));
     // What a node is called in results and exports: its name, or its number when it has none.
     const nodeName = (i: number) => nodes[i].name.trim() || `Node ${i + 1}`;
     for (const [name, value] of Object.entries(state.settings)) {
@@ -402,7 +464,11 @@ export const meshCalculator: Calculator = {
       const settings: Record<string, string> = {};
       for (const name of Object.keys(settingDefaults)) settings[name] = field(name).value;
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ settings: tabStateToSave(settings, settingDefaults), nodes }));
+        const traffic: SavedTraffic = {
+          gateway: Math.max(0, gatewayNode ? nodes.indexOf(gatewayNode) : 0),
+          flows: flows.map((f) => ({ from: nodes.indexOf(f.from), to: nodes.indexOf(f.to), rate: f.rate, unit: f.unit })),
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ settings: tabStateToSave(settings, settingDefaults), nodes, traffic }));
       } catch {
         // Storage blocked: the plan just won't be remembered.
       }
@@ -743,6 +809,8 @@ export const meshCalculator: Calculator = {
     // redraws the map lines, the tables and the summary.
     const recompute = () => {
       lastCalc = undefined;
+      // Only the fields for the traffic pattern chosen.
+      for (const el of form.querySelectorAll<HTMLElement>("[data-traffic]")) el.hidden = el.dataset.traffic !== field("trafficPattern").value;
       out("placeHeightUnit").textContent = field("heightUnit").value;
       (field("placeHeight") as HTMLInputElement).placeholder = field("height").value;
       for (const l of lines) l.remove();
@@ -915,25 +983,100 @@ export const meshCalculator: Calculator = {
         hopNote.textContent = `Past the preset's hop limit of ${limit}: ${shown.join(", ")}${tooFar.length > 3 ? `, and ${tooFar.length - 3} more pairs` : ""}. Messages between them run out of hops before they arrive. One more node that shortens the route, or taller antennas for longer hops, would bring them in.`;
       }
 
-      // End-to-end throughput, when the preset has a rate ladder.
+      // Weak points: whose loss splits the mesh, and the relay most routes lean on.
+      const weak = weakPoints(nodes.length, up.map((r) => [r.a, r.b]));
+      const names = (list: number[]) => (list.length <= 2 ? list.map(nodeName).join(" and ") : `${list.slice(0, -1).map(nodeName).join(", ")} and ${nodeName(list.at(-1)!)}`);
+      out("weak").hidden = !weak.cutters.length;
+      out("weak").textContent = weak.cutters
+        .slice(0, 3)
+        .map((c) => `If ${nodeName(c.node)} goes down, ${names(c.cutOff)} ${c.cutOff.length === 1 ? "is" : "are"} cut off.`)
+        .join(" ") + (weak.cutters.length > 3 ? ` ${weak.cutters.length - 3} more nodes are single points of failure.` : "");
+      const busiest = weak.through.reduce((bi, v, i) => (v > weak.through[bi] ? i : bi), 0);
+      out("relayLoad").hidden = !(weak.through[busiest] > 0);
+      out("relayLoad").textContent = `Busiest relay: ${nodeName(busiest)}, on ${weak.through[busiest]} of ${weak.routed} routes between other nodes.`;
+
+      // Protocol overhead and per-hop delay from the preset, or the defaults.
+      const efficiency = efficiencyOf(preset);
+      const hopDelay = hopDelayOf(preset);
+      const shared = preset?.sharedChannel ?? true;
+      const rated = results.flatMap((r, i) => (rates[i].solid ? [{ a: r.a, b: r.b, kbps: rates[i].solid!.kbps }] : []));
+      const rateMap = new Map(rated.map((l) => [`${Math.min(l.a, l.b)}-${Math.max(l.a, l.b)}`, l.kbps]));
+      const rateOf = (a: number, b: number) => rateMap.get(`${Math.min(a, b)}-${Math.max(a, b)}`) ?? 0;
+      const paths = rungs.length ? routePaths(nodes.length, rated, limit ?? nodes.length - 1, shared) : undefined;
+
+      // Network load for the traffic pattern: each node's share of busy airtime.
+      const pattern = field("trafficPattern").value;
+      const gatewaySel = out("gateway") as HTMLSelectElement;
+      gatewaySel.replaceChildren(...nodes.map((_, i) => new Option(nodeName(i), String(i))));
+      gatewaySel.value = String(Math.max(0, gatewayNode ? nodes.indexOf(gatewayNode) : 0));
+      // Signals a node can hear, even below what it decodes, keep it waiting: within 10 dB under sensitivity.
+      const marginOf = new Map(results.map((r) => [`${r.a}-${r.b}`, r.link.marginDb]));
+      const hears = (i: number, j: number) => (marginOf.get(i < j ? `${i}-${j}` : `${j}-${i}`) ?? Number.NEGATIVE_INFINITY) >= -10;
+      let load: number[] | undefined;
+      let unrouted = 0;
+      let trafficNote = "";
+      if (pattern !== "none" && !paths) trafficNote = "Network load needs a radio preset with a rate ladder.";
+      else if (pattern === "voice") {
+        const voiceKbps = num("voiceRate");
+        const slowestKbps = rungs.at(-1)?.kbps ?? 0;
+        load = new Array<number>(nodes.length).fill(0);
+        for (const g of groups) voiceNetLoad(nodes.length, g, voiceKbps, slowestKbps, hears, efficiency).forEach((v, i) => (load![i] += v));
+        trafficNote = `Every node sends each voice stream on once, at the slowest rate (${formatRate(slowestKbps)}), as a flooded voice net does.`;
+      } else if (pattern === "gateway" || pattern === "custom") {
+        const unitKbps = (unit: string) => (unit === "Mbps" ? 1000 : 1);
+        const gw = Math.max(0, gatewayNode ? nodes.indexOf(gatewayNode) : 0);
+        const list: Flow[] =
+          pattern === "gateway"
+            ? nodes.flatMap((_, i) => (i === gw ? [] : [{ from: i, to: gw, kbps: num("gwRate") * unitKbps(field("gwRateUnit").value) }]))
+            : flows.map((f) => ({ from: nodes.indexOf(f.from), to: nodes.indexOf(f.to), kbps: Number(f.rate) * unitKbps(f.unit) }));
+        const r = flowLoad(nodes.length, list, paths!, rateOf, hears, efficiency);
+        load = r.load;
+        unrouted = r.unrouted.length;
+        if (pattern === "custom" && !list.length) trafficNote = "Add a flow to see the load it puts on the mesh.";
+      }
+      const loadNote = out("loadNote");
+      out("loadTile").hidden = !load;
+      loadNote.hidden = true;
+      if (load) {
+        const top = load.reduce((bi, v, i) => (v > load![bi] ? i : bi), 0);
+        const pct = Math.round(load[top] * 100);
+        out("load").textContent = `${pct}%`;
+        out("loadSub").textContent = `Near ${nodeName(top)}, at ${Math.round(efficiency * 100)}% protocol efficiency`;
+        if (load[top] > 1 || load[top] > 0.7) {
+          loadNote.hidden = false;
+          loadNote.textContent =
+            load[top] > 1
+              ? `The traffic doesn't fit: the air near ${nodeName(top)} would need to be busy ${pct}% of the time. Send less, use faster links, or split the mesh onto another channel.`
+              : `The air near ${nodeName(top)} is busy ${pct}% of the time. Over about 70%, expect delays and dropped packets.`;
+        }
+        if (unrouted) trafficNote = `${unrouted} flow${unrouted === 1 ? " has" : "s have"} no route that keeps the fade margin, so ${unrouted === 1 ? "it isn't" : "they aren't"} counted. ${trafficNote}`.trim();
+      }
+      out("trafficNote").textContent = trafficNote;
+      out("trafficNote").hidden = !trafficNote;
+
+      // End-to-end throughput, when the preset has a rate ladder: user data after protocol overhead.
       out("thruTile").hidden = out("routesWrap").hidden = !routes;
       if (routes) {
         const all = pairs(nodes.length).map(([a, b]) => ({ a, b, route: routes[a][b] as Route | undefined }));
         const missing = all.filter((p) => !p.route);
         const slowest = all.filter((p) => p.route).sort((x, y) => x.route!.kbps - y.route!.kbps)[0];
-        out("thru").textContent = missing.length ? "—" : formatRate(slowest.route!.kbps);
+        out("thru").textContent = missing.length ? "—" : formatRate(slowest.route!.kbps * efficiency);
         out("thruSub").textContent = missing.length
           ? `${missing.length} pair${missing.length === 1 ? " has" : "s have"} no route that keeps the fade margin${limit ? " within the hop limit" : ""}`
           : `${nodeName(slowest.a)} and ${nodeName(slowest.b)}, ${slowest.route!.hops} hop${slowest.route!.hops === 1 ? "" : "s"}`;
         const rows = [...all].sort((x, y) => (x.route?.kbps ?? -1) - (y.route?.kbps ?? -1));
         const body = out("routes") as HTMLTableSectionElement;
         body.innerHTML = rows
-          .map((p) => `<tr><td></td><td class="num mono">${p.route ? p.route.hops : "—"}</td><td class="num mono">${p.route ? formatRate(p.route.kbps) : "No good route"}</td></tr>`)
+          .map((p) => {
+            const path = paths?.[p.a]?.[p.b];
+            const latency = path ? `${Math.round(routeLatencyMs(path, rateOf, hopDelay, efficiency))} ms` : "—";
+            return `<tr><td></td><td class="num mono">${p.route ? p.route.hops : "—"}</td><td class="num mono">${p.route ? formatRate(p.route.kbps * efficiency) : "No good route"}</td><td class="num mono">${p.route ? latency : "—"}</td></tr>`;
+          })
           .join("");
         rows.forEach((p, i) => (body.rows[i].cells[0].textContent = `${nodeName(p.a)} ↔ ${nodeName(p.b)}`));
         out("routesNote").textContent = `Every hop keeps your fade margin at the rate used. ${
           preset?.sharedChannel ?? true ? "Nodes share one channel, so each hop's time on the air adds up." : "Nodes forward at once, so the slowest hop sets the pace."
-        } Protocol overhead and other traffic aren't counted, so expect less in practice.`;
+        } Throughput is user data at ${Math.round(efficiency * 100)}% protocol efficiency. Latency is ${fmt(hopDelay, hopDelay % 1 ? 1 : 0)} ms per hop plus a 1500-byte packet's time on the air. Other traffic isn't counted here; Traffic estimates the load.`;
       }
 
       const distUnit: DistanceUnit = asDistanceUnit(getSettings().distanceUnit, "mi");
@@ -1026,10 +1169,83 @@ export const meshCalculator: Calculator = {
       recompute();
     };
 
+    // Redraws the custom flow list: from, to and rate for each, with a button to remove it.
+    const renderFlows = () => {
+      const box = out("flows");
+      box.replaceChildren(
+        ...flows.map((f) => {
+          const row = document.createElement("div");
+          row.className = "flow-row-edit";
+          // A node picker with every node by name, set to the given node.
+          const pick = (label: string, chosen: MeshNode) => {
+            const sel = document.createElement("select");
+            sel.setAttribute("aria-label", label);
+            sel.append(...nodes.map((_, i) => new Option(nodeName(i), String(i))));
+            sel.value = String(nodes.indexOf(chosen));
+            return sel;
+          };
+          const from = pick("From", f.from);
+          const to = pick("To", f.to);
+          const arrow = document.createElement("span");
+          arrow.className = "flow-arrow";
+          arrow.textContent = "→";
+          const rateWrap = document.createElement("span");
+          rateWrap.className = "input-unit";
+          rateWrap.innerHTML = `<input type="number" inputmode="decimal" step="any" min="0" aria-label="Rate" /><select aria-label="Rate unit"><option>kbps</option><option>Mbps</option></select>`;
+          const rate = rateWrap.querySelector("input")!;
+          const unit = rateWrap.querySelector("select")!;
+          rate.value = f.rate;
+          unit.value = f.unit;
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "secondary icon-btn";
+          remove.setAttribute("aria-label", "Remove this flow");
+          remove.innerHTML = rfIcon("close");
+          // Takes the row's values into the flow and recalculates.
+          const changed = () => {
+            f.from = nodes[Number(from.value)];
+            f.to = nodes[Number(to.value)];
+            f.rate = rate.value.trim();
+            f.unit = unit.value;
+            save();
+            recompute();
+          };
+          for (const el of [from, to, rate, unit]) el.addEventListener("change", changed);
+          rate.addEventListener("input", changed);
+          remove.addEventListener("click", () => {
+            flows = flows.filter((x) => x !== f);
+            renderFlows();
+            save();
+            recompute();
+          });
+          row.append(from, arrow, to, rateWrap, remove);
+          return row;
+        }),
+      );
+      form.querySelector<HTMLButtonElement>('[data-action="addFlow"]')!.disabled = nodes.length < 2 || flows.length >= 20;
+    };
+    form.querySelector('[data-action="addFlow"]')!.addEventListener("click", () => {
+      if (nodes.length < 2 || flows.length >= 20) return;
+      flows.push({ from: nodes[0], to: nodes[nodes.length - 1], rate: "1", unit: "Mbps" });
+      renderFlows();
+      save();
+      recompute();
+    });
+    out("gateway").addEventListener("change", () => {
+      gatewayNode = nodes[Number((out("gateway") as HTMLSelectElement).value)];
+      save();
+      recompute();
+    });
+    renderFlows();
+
     // Saves and redraws after nodes are added, moved or removed. fit zooms the
     // map to show every node.
     const nodesChanged = (fit = true) => {
       clearPlacement(true);
+      // Flows to or from a removed node go with it; a removed gateway falls back to the first node.
+      flows = flows.filter((f) => nodes.includes(f.from) && nodes.includes(f.to));
+      if (!gatewayNode || !nodes.includes(gatewayNode)) gatewayNode = nodes[0];
+      renderFlows();
       save();
       renderNodes();
       drawMarkers();

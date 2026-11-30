@@ -1817,3 +1817,12 @@ main:has(.map-first) { max-width: none; }
 .cv-mark-text { fill: #f2b544; font: 700 9px/1 var(--mono); letter-spacing: .06em; }
 .cv-pointer { fill: #f4f7fa; }
 .cv-pointer.off { fill: #f2b544; }
+
+/* Mesh traffic: custom flows */
+.flow-list { display: grid; gap: 6px; margin-top: 8px; }
+.flow-list > button { justify-self: start; }
+.flow-row-edit { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 6px; align-items: center; }
+.flow-row-edit > select { min-width: 0; width: 100%; }
+.flow-row-edit .input-unit input { width: 0; flex: 1; min-width: 3.5em; }
+.flow-row-edit .input-unit select { width: auto; flex: none; }
+.flow-arrow { color: var(--muted); }
