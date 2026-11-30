@@ -35,6 +35,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      # Opens every page at desktop and phone size; fails on a script error or an empty page.
+      - run: npx playwright test
 
   build-site:
     if: github.event_name != 'pull_request'
