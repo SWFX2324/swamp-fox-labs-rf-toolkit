@@ -47,6 +47,9 @@ const kFactorHelp =
 
 export const linkBudgetGuide: FieldGuide = {
   help: {
+    mode: "How the radios talk. The path doesn't depend on it, but the signal the receiver needs does: enter each radio's sensitivity for this mode from its datasheet. Frequency hopping isn't counted as extra range.",
+    voiceQuality:
+      "How good the voice should be. Datasheet sensitivity is the edge of working: voice through heavy hiss. Readable adds about 5 dB (3 dB for digital voice) so speech is understood without repeats; Clear adds about 10 dB (6 dB digital). Threshold plans to the datasheet figure alone.",
     txName: "A name for this site, such as a hilltop or call sign. It labels the pin on the map, the terrain profile, the 3D view and exported KMZ files.",
     rxName: "A name for this site, such as a hilltop or call sign. It labels the pin on the map, the terrain profile, the 3D view and exported KMZ files.",
     relayName: "A name for this site, such as a hilltop or call sign. It labels the pin on the map, the terrain profile, the 3D view and exported KMZ files.",

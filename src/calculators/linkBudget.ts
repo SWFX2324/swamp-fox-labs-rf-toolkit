@@ -3,6 +3,7 @@ import { PANE_ICONS, moveModeBar, pane, setupMapFirst, sideToggles } from "./map
 import { type PlanNode, decodePlan, encodePlan, planFromHash } from "../lib/plans";
 import { enhanceFields } from "./fieldHelp";
 import { linkBudgetGuide } from "./helpText";
+import { MODES, VOICE_QUALITIES, allowanceWords, findMode, qualityAllowanceDb } from "../lib/modes";
 import type { Calculator } from ".";
 import { beyondCableRange, cableLossDb, cables, findCable, lossPer100Ft } from "../lib/coax";
 import { type Environment, clutterLossDb, effectiveHeightM, findEnvironment } from "../lib/environment";
@@ -154,6 +155,13 @@ const template = `
         </label>
         <div class="pane-slot" data-slot="tx"></div>
         ${unitField("Frequency", "freq", Object.keys(frequencyUnits), "freqUnit")}
+        <label>Mode
+          <select name="mode">${MODES.map((m) => `<option value="${m.id}">${m.name}</option>`).join("")}</select>
+        </label>
+        <label data-out="qualityWrap">Voice quality
+          <select name="voiceQuality">${VOICE_QUALITIES.map((q) => `<option value="${q.id}">${q.name}</option>`).join("")}</select>
+        </label>
+        <p class="note span-all" data-out="modeNote"></p>
         ${unitField("TX power", "txPower", powerUnits, "txPowerUnit")}
         ${cableFields("tx")}
         ${numberField("Other losses", "txOther", "dB", 'min="0" title="Connectors, lightning arrestor, filters"')}
@@ -316,6 +324,9 @@ function currentDefaults(): Record<string, string> {
     // 50 MHz (low VHF) now; old saves left at the former 915 MHz follow it.
     freq: "50",
     freqUnit: "MHz",
+    // Voice planned to be understood, not just heard: the datasheet threshold plus a little.
+    mode: "fm-narrow",
+    voiceQuality: "readable",
     fadeMargin: s.fade,
     txGain: s.gain,
     rxGain: s.gain,
@@ -653,9 +664,11 @@ export const linkBudgetCalculator: Calculator = {
       const name = site === "tx" ? "txPower" : "rxPower";
       return toDbm(num(name), asPowerUnit(field(`${name}Unit`).value));
     };
-    // A site's receiver sensitivity in dBm, after the Settings derating.
+    // The signal a site's receiver needs in dBm: its sensitivity after the Settings
+    // derating, plus the voice quality allowance for the mode.
     const siteSens = (site: SiteId): number =>
-      deratedSensitivity(num(site === "relay" ? "relaySens" : site === "tx" ? "txSens" : "rxSens"));
+      deratedSensitivity(num(site === "relay" ? "relaySens" : site === "tx" ? "txSens" : "rxSens")) +
+      qualityAllowanceDb(field("mode").value, field("voiceQuality").value);
 
     /** Both hops' radios for the relay finder, or why it can't run. */
     const finderInputs = (): RelayFinderInputs | string => {
@@ -715,6 +728,10 @@ export const linkBudgetCalculator: Calculator = {
     // line, the profile and the relay results.
     const update = () => {
       syncPaneTitles();
+      // The mode's note, and voice quality only for voice modes.
+      const mode = findMode(field("mode").value);
+      out("qualityWrap").hidden = !mode.voice;
+      out("modeNote").textContent = mode.note;
       syncProfile();
       // Distances in the unit chosen in Settings.
       const distUnit = asDistanceUnit(getSettings().distanceUnit);
@@ -747,7 +764,7 @@ export const linkBudgetCalculator: Calculator = {
         rxGainDbi: num("rxGain") || 0,
         rxCableLossDb: sideCable("rx", freqHz),
         rxOtherLossDb: num("rxOther") || 0,
-        rxSensitivityDbm: deratedSensitivity(num("rxSens")),
+        rxSensitivityDbm: siteSens("rx"),
         fadeMarginDb: num("fadeMargin") || 0,
         txHeightM,
         rxHeightM,
@@ -932,7 +949,11 @@ export const linkBudgetCalculator: Calculator = {
         [antennas >= 0 ? "Antenna gain" : "Antenna losses", `${step1(antennas)} dB`],
         ["Path loss", `${step1(-pathLoss)} dB`, parts],
         [`Receiver (${to})`, `${fmt(r.rslDbm, 1)} dBm`, undefined, `total s-${rating}`],
-        ["Receiver requirement", `${fmt(shown.rxSensitivityDbm, 1)} dBm`, derateNote() ? "Sensitivity, derated" : "Sensitivity"],
+        [
+          "Receiver requirement",
+          `${fmt(shown.rxSensitivityDbm, 1)} dBm`,
+          [derateNote() ? "Sensitivity, derated" : "Sensitivity", allowanceWords(field("mode").value, field("voiceQuality").value)].filter(Boolean).join(", "),
+        ],
         ["Overall link margin", `${fmt(r.marginDb, 1)} dB`, undefined, `total s-${rating}`],
       ];
       out("ledger").innerHTML = flow

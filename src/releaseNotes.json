@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "2026.11.29.5",
+      "date": "2026-11-29",
+      "notes": {
+        "feature": [
+          "Link Analysis: choose the Mode (FM narrow or wide, AM, SSB, digital voice, or data and frequency hopping) and the Voice quality you need. Datasheet sensitivity is the edge of working, voice through heavy hiss; Readable, the new default, plans about 5 dB above it so speech is understood without repeats. Your link margins will read about 5 dB lower than before for that reason."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.11.29.4",
       "date": "2026-11-29",
       "notes": {
