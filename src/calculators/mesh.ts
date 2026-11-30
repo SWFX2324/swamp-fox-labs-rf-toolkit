@@ -14,21 +14,24 @@ import { coordPlaceholder, formatCoordinates, parseCoordinates } from "../lib/co
 import { buildKml, fileName, buildZip } from "../lib/export";
 import { linkLineLabels, linkLineStyle } from "../lib/linkLines";
 import { drawLinkLine, linkLegend } from "./linkLine";
-import { findEnvironment } from "../lib/environment";
+import { type Environment, clutterLossDb, effectiveHeightM, findEnvironment } from "../lib/environment";
+import { type MeshMetrics, type PlacementContext, type PlacementGoal, meshMetrics, placementScore, suggestedGoal, topCells } from "../lib/nodePlacement";
+import { type NodeFinderInputs, findNodeSpots } from "./nodeFinder";
+import { surfaceImage } from "./relayFinder";
 import { applySettings, createPlanCard } from "./planBar";
 import { RADIO_FILE, radioIconFile, radioMarker } from "./radioIcon";
 import { bindTreeField, environmentOptions, treeHeightFieldHtml, withFormTrees } from "./environmentField";
 import { AUTO_ENVIRONMENT, type LandCoverPoint } from "../lib/landCover";
 import { landCoverAt } from "./landCoverTiles";
 import { globalK, readModel } from "./modelFields";
-import { climates, grounds } from "../lib/propagation";
+import { type ModelSettings, climates, grounds } from "../lib/propagation";
 import { PANE_ICONS, moveModeBar, pane, setupMapFirst, sideToggles } from "./mapFirst";
 import { tabStateToSave, tabValues } from "../lib/appSettings";
 import { deratedSensitivity, fallbackEnvironment, getSettings, setSettings, sharedFields } from "./settingsStore";
 import { fetchPathElevations } from "./tileElevation";
 import { type LatLon, bearingDeg, destinationPoint, distanceBetweenM, samplePath } from "../lib/geo";
 import { elevationAngleDeg, patternLossDb } from "../lib/pattern";
-import { type EndRadio, type MeshLink, type MeshLinkStatus, connectedGroups, hopCounts, meshLink, pairs } from "../lib/mesh";
+import { type EndRadio, type MeshLink, type MeshLinkStatus, type MeshRadio, connectedGroups, hopCounts, meshLink, pairs } from "../lib/mesh";
 import { createPathStore, pathKey } from "../lib/pathStore";
 import { type ProfileStatus, analyzeProfile, sampleCount } from "../lib/profile";
 import { drawProfile } from "./terrain";
@@ -180,6 +183,39 @@ const template = `
           <tbody data-out="nodes"></tbody>
         </table>
       </div>`)}
+
+    ${pane("place", "pin", "Node placement", `
+      <div class="fields">
+        <label class="wide">Goal
+          <select name="placeGoal">
+            <option value="join">Join split groups</option>
+            <option value="firm">Firm up the weakest link</option>
+            <option value="hops">Bring routes within the hop limit</option>
+            <option value="reach">Connect a chosen node</option>
+          </select>
+        </label>
+        <label class="wide" data-out="placeTargetWrap" hidden>Node to connect
+          <select name="placeTarget"></select>
+        </label>
+        <label>New node height
+          <span class="input-unit">
+            <input name="placeHeight" type="number" inputmode="decimal" step="any" min="0" />
+            <span class="unit" data-out="placeHeightUnit">ft</span>
+          </span>
+        </label>
+      </div>
+      <div class="relay-actions">
+        <button type="button" class="secondary" data-action="placeFind">Find a spot</button>
+        <button type="button" data-action="placeAdd" hidden>Add it</button>
+        <button type="button" class="secondary" data-action="placeClear" hidden>Clear</button>
+      </div>
+      <div class="legend relay-legend" data-out="placeLegend" hidden>
+        <span class="key"><span class="sw cov-strong"></span>Strong</span>
+        <span class="key"><span class="sw cov-solid"></span>Good</span>
+        <span class="key"><span class="sw cov-marginal"></span>Marginal</span>
+        <span class="relay-legend-note">Where a new node would help, by its weakest link that matters</span>
+      </div>
+      <p class="note" data-out="placeStatus" role="status"></p>`)}
 
     ${pane("env", "env", "Environment", `
       <div class="fields">
@@ -677,9 +713,25 @@ export const meshCalculator: Calculator = {
       }
     };
 
+    // What the last calculation used, for node placement.
+    let lastCalc:
+      | {
+          radio: MeshRadio & { model: ModelSettings; k: number };
+          nodeRadios: EndRadio[];
+          ends?: Environment[];
+          auto: boolean;
+          results: { a: number; b: number; link: MeshLink }[];
+          limit?: number;
+        }
+      | undefined;
+    let goalTouched = false;
+
     // Works out every link and route from the current nodes and settings, and
     // redraws the map lines, the tables and the summary.
     const recompute = () => {
+      lastCalc = undefined;
+      out("placeHeightUnit").textContent = field("heightUnit").value;
+      (field("placeHeight") as HTMLInputElement).placeholder = field("height").value;
       for (const l of lines) l.remove();
       lines = [];
       drawAims();
@@ -776,6 +828,24 @@ export const meshCalculator: Calculator = {
       const hops = hopCounts(nodes.length, up.map((r) => [r.a, r.b]));
       const maxHops = Math.max(0, ...hops.flat().filter(Number.isFinite));
       const limit = hopLimit(preset);
+      lastCalc = {
+        radio,
+        nodeRadios,
+        ends: landCover?.points?.map((p) => withFormTrees(form, "heightUnit", p.environment)),
+        auto,
+        results,
+        limit,
+      };
+      // Node placement: the nodes to pick from, the goal most worth working on, and the hop goal only with a limit.
+      const targetSel = field("placeTarget") as HTMLSelectElement;
+      const keep = targetSel.value;
+      targetSel.replaceChildren(...nodes.map((_, i) => new Option(nodeName(i), String(i))));
+      if (Number(keep) < nodes.length) targetSel.value = keep;
+      (field("placeGoal") as HTMLSelectElement).querySelector<HTMLOptionElement>('option[value="hops"]')!.disabled = !limit;
+      if (!goalTouched || (field("placeGoal").value === "hops" && !limit)) {
+        field("placeGoal").value = suggestedGoal(meshMetrics({ n: nodes.length, links: results.map((r) => ({ a: r.a, b: r.b, marginDb: r.link.marginDb })), hopLimit: limit }));
+      }
+      out("placeTargetWrap").hidden = field("placeGoal").value !== "reach";
       // Pairs that can reach each other, but only in more hops than the radios allow.
       const tooFar = limit ? pairs(nodes.length).filter(([a, b]) => Number.isFinite(hops[a][b]) && hops[a][b] > limit) : [];
       // The rate each link holds, and the best route between every pair over links that keep the fade margin.
@@ -800,13 +870,13 @@ export const meshCalculator: Calculator = {
         pill.className = "pill s-marginal";
         pill.textContent = "Connected, some marginal";
         split.hidden = false;
-        split.textContent = "Every node is reachable, but only through at least one marginal link. Add a relay or raise antennas to firm it up.";
+        split.textContent = "Every node is reachable, but only through at least one marginal link. Node placement can find a spot for one more node to firm it up, or raise antennas.";
       } else {
         pill.className = "pill s-fail";
         pill.textContent = `Split into ${groups.length} groups`;
         split.hidden = false;
         const named = groups.map((g) => (g.length === 1 ? `${nodeName(g[0])} on its own` : g.map(nodeName).join(", ")));
-        split.textContent = `The mesh splits into ${groups.length} groups that can't reach each other: ${named.join("; ")}. A relay between groups, or taller antennas, would join them.`;
+        split.textContent = `The mesh splits into ${groups.length} groups that can't reach each other: ${named.join("; ")}. One more node between groups, or taller antennas, would join them; Node placement can find a spot.`;
       }
       out("up").textContent = `${up.length} of ${results.length}`;
       out("upSub").textContent = `${solid.length} good, ${up.length - solid.length} marginal`;
@@ -821,7 +891,7 @@ export const meshCalculator: Calculator = {
           pill.textContent = "Past the hop limit";
         }
         const shown = tooFar.slice(0, 3).map(([a, b]) => `${nodeName(a)} and ${nodeName(b)} (${hops[a][b]} hops)`);
-        hopNote.textContent = `Past the preset's hop limit of ${limit}: ${shown.join(", ")}${tooFar.length > 3 ? `, and ${tooFar.length - 3} more pairs` : ""}. Messages between them run out of hops before they arrive. A relay node that shortens the route, or taller antennas for longer hops, would bring them in.`;
+        hopNote.textContent = `Past the preset's hop limit of ${limit}: ${shown.join(", ")}${tooFar.length > 3 ? `, and ${tooFar.length - 3} more pairs` : ""}. Messages between them run out of hops before they arrive. One more node that shortens the route, or taller antennas for longer hops, would bring them in.`;
       }
 
       // End-to-end throughput, when the preset has a rate ladder.
@@ -841,7 +911,7 @@ export const meshCalculator: Calculator = {
           .join("");
         rows.forEach((p, i) => (body.rows[i].cells[0].textContent = `${nodeName(p.a)} ↔ ${nodeName(p.b)}`));
         out("routesNote").textContent = `Every hop keeps your fade margin at the rate used. ${
-          preset?.sharedChannel ?? true ? "Relays share one channel, so each hop's time on the air adds up." : "Relays forward at once, so the slowest hop sets the pace."
+          preset?.sharedChannel ?? true ? "Nodes share one channel, so each hop's time on the air adds up." : "Nodes forward at once, so the slowest hop sets the pace."
         } Protocol overhead and other traffic aren't counted, so expect less in practice.`;
       }
 
@@ -938,6 +1008,7 @@ export const meshCalculator: Calculator = {
     // Saves and redraws after nodes are added, moved or removed. fit zooms the
     // map to show every node.
     const nodesChanged = (fit = true) => {
+      clearPlacement(true);
       save();
       renderNodes();
       drawMarkers();
@@ -956,6 +1027,232 @@ export const meshCalculator: Calculator = {
       setStatus("");
       nodesChanged(false);
     };
+
+    // ---- Node placement: where one more node would help the mesh most. Every
+    // node forwards traffic, so the suggestion is just another node with the
+    // net's radio; nothing is added until "Add it" is tapped.
+    let placeOverlay: L.ImageOverlay | undefined;
+    let placeMarker: L.Marker | undefined;
+    let suggestion: LatLon | undefined;
+    let placing: AbortController | undefined;
+    // Shows a message under the placement buttons, in warning colors when warn is set.
+    const setPlaceStatus = (text: string, warn = false) => {
+      out("placeStatus").textContent = text;
+      out("placeStatus").classList.toggle("warn", warn);
+    };
+    // The new node's antenna height in meters: the one typed, or the default height.
+    const newHeightM = () => heightM({ lat: 0, lon: 0, name: "", height: field("placeHeight").value });
+    // Removes the shading and the suggested pin; a search under way stops.
+    const clearPlacement = (keepStatus = false) => {
+      placing?.abort();
+      placing = undefined;
+      placeOverlay?.remove();
+      placeMarker?.remove();
+      placeOverlay = placeMarker = undefined;
+      suggestion = undefined;
+      out("placeLegend").hidden = true;
+      form.querySelector<HTMLElement>('[data-action="placeAdd"]')!.hidden = true;
+      form.querySelector<HTMLElement>('[data-action="placeClear"]')!.hidden = true;
+      if (!keepStatus) setPlaceStatus("");
+    };
+    // The mesh as the placement maths sees it, for a goal.
+    const placementContext = (goal: PlacementGoal): PlacementContext => ({
+      n: nodes.length,
+      links: (lastCalc?.results ?? []).map((r) => ({ a: r.a, b: r.b, marginDb: r.link.marginDb })),
+      hopLimit: lastCalc?.limit,
+      target: goal === "reach" ? Number(field("placeTarget").value) : undefined,
+    });
+    // The new node's radio: the net's.
+    const newRadio = (): EndRadio | undefined =>
+      lastCalc && { txPowerDbm: lastCalc.radio.txPowerDbm, gainDbi: lastCalc.radio.gainDbi, cableLossDb: lastCalc.radio.cableLossDb, sensitivityDbm: lastCalc.radio.sensitivityDbm };
+    // Everything the quick search needs, or why it can't run.
+    const placementInputs = (goal: PlacementGoal): NodeFinderInputs | string => {
+      const c = lastCalc;
+      const nr = newRadio();
+      if (!c || !nr || nodes.length < 2) return "Add at least two nodes first.";
+      if (!(c.radio.freqHz >= 30e6)) return "Node placement needs a frequency of 30 MHz or more.";
+      if (goal === "hops" && !c.limit) return "The radio preset has no hop limit, so no route is past it.";
+      if (goal === "reach" && !(Number(field("placeTarget").value) < nodes.length)) return "Pick the node to connect.";
+      const f = c.radio.freqHz;
+      const newH = newHeightM();
+      const newEnv = c.radio.environment;
+      return {
+        freqHz: f,
+        model: c.radio.model,
+        newPathHeightM: newEnv ? effectiveHeightM(newEnv, newH) : newH,
+        goal,
+        ctx: placementContext(goal),
+        nodes: nodes.map((n, i) => {
+          const env = c.ends?.[i] ?? newEnv;
+          const h = heightM(n);
+          const clutter = (env ? clutterLossDb(env, f, h) : 0) + (newEnv ? clutterLossDb(newEnv, f, newH) : 0);
+          const r = c.nodeRadios[i];
+          return {
+            lat: n.lat,
+            lon: n.lon,
+            label: nodeName(i),
+            pathHeightM: env ? effectiveHeightM(env, h) : h,
+            beam: n.antenna && n.antenna !== "omni" ? patternBeam(n.antenna, r.gainDbi, Number.parseFloat(n.aim ?? "") || 0) : undefined,
+            radios: [
+              { eirpDbm: r.txPowerDbm - r.cableLossDb + r.gainDbi, rxGainDbi: nr.gainDbi, rxCableLossDb: nr.cableLossDb, sensitivityDbm: nr.sensitivityDbm, clutterLossDb: clutter },
+              { eirpDbm: nr.txPowerDbm - nr.cableLossDb + nr.gainDbi, rxGainDbi: r.gainDbi, rxCableLossDb: r.cableLossDb, sensitivityDbm: r.sensitivityDbm, clutterLossDb: clutter },
+            ],
+          };
+        }),
+      };
+    };
+
+    /**
+     * Checks candidate spots on detailed terrain profiles, the same way every
+     * mesh link is worked out, and returns the one that helps the goal most.
+     */
+    const verifySpots = async (cands: LatLon[], goal: PlacementGoal, signal: AbortSignal) => {
+      const c = lastCalc;
+      const nr = newRadio();
+      if (!c || !nr) return undefined;
+      const ctx = placementContext(goal);
+      const base = meshMetrics(ctx);
+      // The land cover at each spot when Environment is Auto; the Settings fallback if it can't be read.
+      let envs: (Environment | undefined)[] = cands.map(() => c.radio.environment);
+      if (c.auto) {
+        try {
+          envs = (await landCoverAt(cands, signal)).map((p) => withFormTrees(form, "heightUnit", p.environment));
+        } catch {
+          // Keep the fallback.
+        }
+      }
+      let best: { spot: LatLon; extra: number[]; key: number } | undefined;
+      for (const [ci, spot] of cands.entries()) {
+        const cand: MeshNode = { lat: spot.lat, lon: spot.lon, name: "", height: field("placeHeight").value };
+        const extra: number[] = [];
+        for (const [i, n] of nodes.entries()) {
+          if (signal.aborted) return undefined;
+          setPlaceStatus(`Checking spot ${ci + 1} of ${cands.length} on detailed terrain…`);
+          const d = Math.max(1, distanceBetweenM(spot, n));
+          let elev: number[] | undefined;
+          if (d >= 50) {
+            elev = store.lookup(spot, n);
+            if (!elev) {
+              elev = await fetchPathElevations(samplePath(spot, n, sampleCount(d)), signal);
+              store.remember(spot, n, elev);
+            }
+          }
+          const endEnvs: [Environment, Environment] | undefined =
+            c.ends && (envs[ci] ?? c.radio.environment) ? [(envs[ci] ?? c.radio.environment)!, c.ends[i]] : undefined;
+          const link = meshLink(
+            c.radio,
+            d,
+            heightM(cand),
+            heightM(n),
+            elev,
+            antennaLoss(cand, n, d, elev, nr.gainDbi, c.radio.k) + antennaLoss(n, cand, d, elev ? [...elev].reverse() : undefined, c.nodeRadios[i].gainDbi, c.radio.k),
+            endEnvs,
+            [nr, c.nodeRadios[i]],
+          );
+          extra.push(link.marginDb);
+        }
+        const s = placementScore(goal, ctx, base, extra);
+        if (s && (!best || s.key > best.key)) best = { spot, extra, key: s.key };
+      }
+      return best && { ...best, base, after: meshMetrics(ctx, best.extra) };
+    };
+
+    // What a suggested node does for the goal, in a sentence or two.
+    const placementVerdict = (goal: PlacementGoal, base: MeshMetrics, after: MeshMetrics, extra: number[]) => {
+      const fade = lastCalc?.radio.fadeMarginDb ?? 0;
+      const word = (v: number) => (v >= fade ? "good" : "marginal");
+      const db = (v: number) => `${fmt(v)} dB`;
+      const linksText = extra
+        .map((m, i) => ({ m, i }))
+        .filter((x) => x.m >= 0)
+        .sort((x, y) => y.m - x.m)
+        .map((x) => `${nodeName(x.i)} ${db(x.m)}`)
+        .join(", ");
+      const lead =
+        goal === "join" ? (after.groups === 1 ? `Joins all ${base.groups} groups into one mesh.` : `Joins ${base.groups} groups into ${after.groups}.`)
+        : goal === "firm" ? `The weakest route goes from ${db(base.worstDb)} to ${db(after.worstDb)} (${word(after.worstDb)}).`
+        : goal === "hops" ? `Pairs past the hop limit go from ${base.overLimit} to ${after.overLimit}.`
+        : after.targetReach > base.targetReach
+          ? `${nodeName(Number(field("placeTarget").value))} reaches ${after.targetReach} of ${nodes.length - 1} nodes${base.targetReach ? ` (was ${base.targetReach})` : ""}, weakest route ${db(after.targetDb)} (${word(after.targetDb)}).`
+          : `${nodeName(Number(field("placeTarget").value))}'s weakest route goes from ${db(base.targetDb)} to ${db(after.targetDb)} (${word(after.targetDb)}).`;
+      return `${lead} Its links: ${linksText}. Checked on detailed terrain with the net's radio; the shading is a quicker, rougher estimate of where else may work.`;
+    };
+
+    // Finds where one more node helps the chosen goal, shades the area, and pins the best spot.
+    const findPlacement = async () => {
+      const goal = field("placeGoal").value as PlacementGoal;
+      const inputs = placementInputs(goal);
+      if (typeof inputs === "string") {
+        setPlaceStatus(inputs, true);
+        return;
+      }
+      clearPlacement();
+      const controller = new AbortController();
+      placing = controller;
+      const button = form.querySelector<HTMLButtonElement>('[data-action="placeFind"]')!;
+      button.textContent = "Finding…";
+      button.disabled = true;
+      try {
+        const found = await findNodeSpots(inputs, (t) => setPlaceStatus(t), controller.signal);
+        if (controller.signal.aborted || !found) return;
+        const fade = lastCalc?.radio.fadeMarginDb ?? 0;
+        if (map) {
+          placeOverlay = L.imageOverlay(surfaceImage(found, fade), [[found.box.south, found.box.west], [found.box.north, found.box.east]], { interactive: false, className: "relay-surface" }).addTo(map);
+          map.fitBounds(L.latLngBounds([found.box.south, found.box.west], [found.box.north, found.box.east]), { padding: [10, 10] });
+        }
+        out("placeLegend").hidden = false;
+        form.querySelector<HTMLElement>('[data-action="placeClear"]')!.hidden = false;
+        const cands = topCells(found.box, found.width, found.height, found.keys, 6, 500);
+        if (!cands.length) {
+          setPlaceStatus("No spot in the area helps with this goal. Taller antennas or more power at the nodes may do more.", true);
+          return;
+        }
+        const best = await verifySpots(cands, goal, controller.signal);
+        if (controller.signal.aborted) return;
+        if (!best) {
+          setPlaceStatus("The quick search found spots, but none held up on detailed terrain. Try a taller antenna for the new node.", true);
+          return;
+        }
+        suggestion = best.spot;
+        if (map) {
+          placeMarker = L.marker([best.spot.lat, best.spot.lon], { icon: radioMarker("+"), title: "Suggested node", interactive: false }).addTo(map);
+          placeMarker.bindTooltip("Suggested node", { permanent: true, direction: "right", offset: [8, -16], className: "pin-name suggested" });
+        }
+        const add = form.querySelector<HTMLButtonElement>('[data-action="placeAdd"]')!;
+        add.hidden = false;
+        add.disabled = nodes.length >= MAX_NODES;
+        setPlaceStatus(
+          placementVerdict(goal, best.base, best.after, best.extra) + (nodes.length >= MAX_NODES ? ` The planner is full (${MAX_NODES} nodes); remove one to add it.` : ""),
+        );
+      } catch (err) {
+        if (!controller.signal.aborted)
+          setPlaceStatus(navigator.onLine ? `Couldn't search: ${(err as Error).message}` : "No connection, and this area's terrain isn't saved yet.", true);
+      } finally {
+        if (placing === controller) placing = undefined;
+        button.textContent = "Find a spot";
+        button.disabled = false;
+      }
+    };
+    form.querySelector('[data-action="placeFind"]')!.addEventListener("click", () => void findPlacement());
+    form.querySelector('[data-action="placeClear"]')!.addEventListener("click", () => clearPlacement());
+    form.querySelector('[data-action="placeAdd"]')!.addEventListener("click", () => {
+      if (!suggestion || nodes.length >= MAX_NODES) return;
+      nodes.push({ lat: suggestion.lat, lon: suggestion.lon, name: "", height: field("placeHeight").value });
+      clearPlacement();
+      nodesChanged(false);
+      setPlaceStatus(`Added as ${nodeName(nodes.length - 1)}.`);
+    });
+    // The placement fields aren't part of the saved plan; a change just clears an old suggestion.
+    for (const name of ["placeGoal", "placeTarget", "placeHeight"]) {
+      for (const type of ["input", "change"]) {
+        field(name).addEventListener(type, (e) => {
+          e.stopPropagation();
+          if (name === "placeGoal") goalTouched = true;
+          out("placeTargetWrap").hidden = field("placeGoal").value !== "reach";
+          if (suggestion || placeOverlay) clearPlacement();
+        });
+      }
+    }
 
     // Creates the map once the page is on screen; tapping it adds a node.
     const initMap = () => {

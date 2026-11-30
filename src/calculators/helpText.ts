@@ -106,6 +106,9 @@ export const meshGuide: FieldGuide = {
     environment: shared.environment,
     treeHeight: shared.treeHeight,
     height: `${shared.height} Each node can override it in the node list.`,
+    placeGoal:
+      "What one more node should do. Join split groups links groups that can't reach each other. Firm up the weakest link strengthens the weakest route between any two nodes. Bring routes within the hop limit shortens routes the preset's hop limit cuts off. Connect a chosen node links one node to more of the mesh.",
+    placeHeight: "The new node's antenna height. Blank uses the default antenna height. The new node uses the net's radio.",
     reliability: modelHelp.reliability,
     confidence: modelHelp.confidence,
   },

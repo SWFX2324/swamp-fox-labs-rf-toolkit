@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "2026.11.29.3",
+      "date": "2026-11-29",
+      "notes": {
+        "feature": [
+          "Mesh: Node placement finds where one more node would help most: join split groups, firm up the weakest link, bring routes within the hop limit, or connect a chosen node. It shades where a new node would help, checks the best spots on detailed terrain, and pins a suggested node you can add with one tap."
+        ],
+        "fix": [
+          "Mesh messages no longer say \"relay\": in a mesh every node forwards traffic.",
+          "The color keys in the relay and node placement legends show again."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.11.29.2",
       "date": "2026-11-29",
       "notes": {

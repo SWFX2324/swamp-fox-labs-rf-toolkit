@@ -645,9 +645,9 @@ label.check input { width: auto; margin: 0; }
 .leaflet-container .coverage-ring { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 5; }
 .leaflet-container .coverage-aim { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 2 6; stroke-linecap: round; }
 .coverage-overlay { image-rendering: auto; }
-.coverage-legend .cov-strong { background: color-mix(in srgb, var(--good) 65%, transparent); }
-.coverage-legend .cov-solid { background: color-mix(in srgb, var(--good) 40%, transparent); }
-.coverage-legend .cov-marginal { background: color-mix(in srgb, var(--warning) 47%, transparent); }
+.coverage-legend .cov-strong, .relay-legend .cov-strong { background: color-mix(in srgb, var(--good) 65%, transparent); }
+.coverage-legend .cov-solid, .relay-legend .cov-solid { background: color-mix(in srgb, var(--good) 40%, transparent); }
+.coverage-legend .cov-marginal, .relay-legend .cov-marginal { background: color-mix(in srgb, var(--warning) 47%, transparent); }
 .leaflet-container .leaflet-popup-content-wrapper, .leaflet-container .leaflet-popup-tip { background: var(--card); color: var(--text); }
 .leaflet-popup-content { font: 13px/1.4 system-ui, sans-serif; margin: 10px 14px; }
 @media (max-width: 600px) { .coverage-map { height: 340px; } }
