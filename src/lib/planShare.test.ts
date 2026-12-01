@@ -10,10 +10,7 @@ function plan(sites = 3): Plan {
   return {
     name: "Shared",
     heightUnit: "ft",
-    talk: "10",
-    health: "80",
-    batteryAh: "15",
-    sites: Array.from({ length: sites }, (_, i) => ({ id: `s${i}`, name: `Site ${String.fromCharCode(65 + (i % 26))}`, lat: 33 + i / 100, lon: -80 - i / 100, heights: { d1: "20", v1: "20" }, batteries: "", antennas: {} })),
+    sites: Array.from({ length: sites }, (_, i) => ({ id: `s${i}`, name: `Site ${String.fromCharCode(65 + (i % 26))}`, lat: 33 + i / 100, lon: -80 - i / 100, heights: { d1: "20", v1: "20" }, batteries: "", batteryAh: "", health: "", antennas: {} })),
     nets: [
       { ...newNet("data", 1), id: "d1", freq: "915", preset: "p1", members: ["s0", "s1", "s2"] },
       { ...newNet("voice", 2), id: "v1", freq: "150", sens: "-116", members: ["s0", "s1"], control: "s0" },

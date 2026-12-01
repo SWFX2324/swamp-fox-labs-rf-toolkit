@@ -7,7 +7,7 @@ import { type NetRadio, type PlanWorld, type Terrain, judgeNet, judgePair, netRa
 import { defaultModel } from "./propagation";
 import type { RadioPreset } from "./radioPresets";
 
-const site = (id: string, lat: number, lon: number): PlanSite => ({ id, name: id.toUpperCase(), lat, lon, heights: {}, batteries: "", antennas: {} });
+const site = (id: string, lat: number, lon: number): PlanSite => ({ id, name: id.toUpperCase(), lat, lon, heights: {}, batteries: "", batteryAh: "", health: "", antennas: {} });
 // Three sites about 5.5 km apart in a line, and one about 3,000 km off.
 const A = site("a", 33, -80);
 const B = site("b", 33.05, -80);

@@ -8,11 +8,11 @@
 // - Transmit: the RF power at 35% efficiency (typical radios do 40 to 60%).
 // - Receive: a tenth of the RF power, and never under 1 W (it covers the
 //   receiver, display and any data processing).
-// Average draw weighs the two by the plan's TX duty cycle.
+// Average draw weighs the two by each net's TX duty cycle (10% when blank).
 //
 // Battery: each BB-2590 in 12 V (parallel) mode is its amp-hour rating at
 // 14.4 V nominal; makers rate them 216 to 298 Wh, and the default 15 Ah is the
-// low end. Battery health scales that to what the batteries still hold.
+// low end. Battery health (80% when blank) scales that to what they still hold.
 //
 // Generator: every radio keying at once, through power supplies at 85%, plus
 // recharging the site's batteries in about 4 hours, kept under 80% of the
@@ -104,13 +104,14 @@ export function pickGenerator(loadW: number, chargeW = 0): GeneratorPick | undef
 /** The sheet for one site of a plan. */
 export function siteSheet(plan: Plan, siteId: string): SiteSheet {
   const site = plan.sites.find((s) => s.id === siteId);
-  const talk = Math.min(100, Math.max(0, num(plan.talk) ?? 10)) / 100;
-  const health = Math.min(100, Math.max(0, num(plan.health) ?? 80)) / 100;
-  const ah = num(plan.batteryAh);
+  const pct = (v: string | undefined, blank: number) => Math.min(100, Math.max(0, num(v ?? "") ?? blank)) / 100;
+  const health = pct(site?.health, 80);
+  const ah = num(site?.batteryAh ?? "") ?? BB2590_AH;
   const radios = plan.nets
     .filter((n) => n.members.includes(siteId))
     .map((net): SiteRadioSheet => {
       const draw = radioDraw(net);
+      const talk = pct(net.talk, 10);
       const design = findDesign(site?.antennas[net.id] ?? "");
       const freqHz = (num(net.freq) ?? 0) * 1e6;
       const antenna = design && freqHz > 0 ? { design, lengths: elementLengths(design, freqHz, design.defaultFactor) } : undefined;

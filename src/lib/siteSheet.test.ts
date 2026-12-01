@@ -6,12 +6,9 @@ function plan(): Plan {
   return {
     name: "P",
     heightUnit: "ft",
-    talk: "10",
-    health: "80",
-    batteryAh: "15",
     sites: [
-      { id: "a", name: "A", lat: 33, lon: -80, heights: {}, batteries: "2", antennas: { v1: "dipole" } },
-      { id: "b", name: "B", lat: 33.1, lon: -80, heights: {}, batteries: "", antennas: {} },
+      { id: "a", name: "A", lat: 33, lon: -80, heights: {}, batteries: "2", batteryAh: "", health: "", antennas: { v1: "dipole" } },
+      { id: "b", name: "B", lat: 33.1, lon: -80, heights: {}, batteries: "", batteryAh: "", health: "", antennas: {} },
     ],
     nets: [
       { ...newNet("voice", 1), id: "v1", freq: "146", power: "5", members: ["a", "b"] },

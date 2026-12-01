@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { type Plan, cleanPlan, controlOf, netPairs, netProblems, newNet, planPaths, siteRadios } from "./plan";
 import { cositeHits } from "./intermod";
 
-const site = (id: string, lat: number, lon: number) => ({ id, name: id.toUpperCase(), lat, lon, heights: {}, batteries: "", antennas: {} });
+const site = (id: string, lat: number, lon: number) => ({ id, name: id.toUpperCase(), lat, lon, heights: {}, batteries: "", batteryAh: "", health: "", antennas: {} });
 
 function samplePlan(): Plan {
   const voice = { ...newNet("voice", 1), id: "v1", freq: "150", members: ["a", "b", "c"], control: "b" };
   const data = { ...newNet("data", 2), id: "d1", freq: "151", width: "12.5", preset: "p1", members: ["a", "b", "c"] };
-  return { name: "Test", heightUnit: "ft", talk: "10", health: "80", batteryAh: "15", sites: [site("a", 33, -80), site("b", 33.1, -80), site("c", 33.2, -80)], nets: [voice, data] };
+  return { name: "Test", heightUnit: "ft", sites: [site("a", 33, -80), site("b", 33.1, -80), site("c", 33.2, -80)], nets: [voice, data] };
 }
 
 describe("plan", () => {
@@ -94,5 +94,30 @@ describe("roles, modes and per-net heights", () => {
     expect(netPairs(p.nets[1])).toEqual([]);
     const r = siteRadios(p, "a").find((x) => x.net.id === p.nets[1].id)!;
     expect([r.radio.txMHz, r.radio.rxMHz]).toEqual([300, 250]);
+  });
+});
+
+describe("plan-wide values moved to sites and nets", () => {
+  it("moves an old plan's duty cycle to its nets and battery values to its sites", () => {
+    const raw = JSON.parse(JSON.stringify(samplePlan()));
+    Object.assign(raw, { talk: "25", health: "70", batteryAh: "16.4" });
+    for (const n of raw.nets) delete n.talk;
+    for (const s of raw.sites) {
+      delete s.health;
+      delete s.batteryAh;
+    }
+    const p = cleanPlan(raw);
+    expect(p.nets.map((n) => n.talk)).toEqual(["25", "25"]);
+    expect(p.sites[0]).toMatchObject({ health: "70", batteryAh: "16.4" });
+  });
+
+  it("converts every height when the unit changes", async () => {
+    const { withHeightUnit } = await import("./plan");
+    const p = samplePlan();
+    p.sites[0].heights = { v1: "100" };
+    const m = withHeightUnit(p, "m");
+    expect(m.heightUnit).toBe("m");
+    expect(m.sites[0].heights.v1).toBe("30.48");
+    expect(withHeightUnit(m, "ft").sites[0].heights.v1).toBe("100");
   });
 });

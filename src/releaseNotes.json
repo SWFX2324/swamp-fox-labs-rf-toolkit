@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.8",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "Net Planner: the Plan section is just the plan name. Antenna heights use the unit in Settings.",
+          "BB-2590 rating and battery health are set on each site; TX duty cycle on each net.",
+          "The role list names each role in full: Net Control (C), Assistant Net Control (AC), Guard (X)."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.7",
       "date": "2026-12-01",
       "notes": {

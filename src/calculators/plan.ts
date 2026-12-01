@@ -39,7 +39,7 @@ import { escapeHtml } from "../lib/html";
 import { rfIcon } from "../ui/rfIcons";
 import { MODES, VOICE_QUALITIES } from "../lib/modes";
 import { CUT_ALLOWANCE, type ElementLength, cutLength, designs } from "../lib/antenna";
-import { BB2590_V, CHARGE_HOURS, GENERATOR_LIMIT, RX_MIN_W, RX_SHARE, SUPPLY_EFFICIENCY, TX_EFFICIENCY, generatorText, hoursText, siteSheet } from "../lib/siteSheet";
+import { BB2590_AH, BB2590_V, CHARGE_HOURS, GENERATOR_LIMIT, RX_MIN_W, RX_SHARE, SUPPLY_EFFICIENCY, TX_EFFICIENCY, generatorText, hoursText, siteSheet } from "../lib/siteSheet";
 import { formatFeetInches } from "../lib/units";
 import { cositeHits, radioLetter } from "../lib/intermod";
 import { printPreview } from "./printPreview";
@@ -68,6 +68,7 @@ import {
   savePlan,
   setRole,
   siteRadios,
+  withHeightUnit,
 } from "../lib/plan";
 
 const PANES_KEY = "rf-toolkit:plan-panes";
@@ -100,14 +101,7 @@ const template = `
         <label class="wide">Plan name
           <input name="planName" type="text" maxlength="40" placeholder="Name this plan" autocomplete="off" />
         </label>
-        <label>Antenna heights in
-          <select name="heightUnit"><option value="ft">Feet</option><option value="m">Meters</option></select>
-        </label>
-        <label>BB-2590 rating<span class="input-unit"><input name="batteryAh" type="number" inputmode="decimal" step="any" min="0" placeholder="15" /><span class="unit">Ah</span></span></label>
-        <label>TX duty cycle<span class="input-unit"><input name="talk" type="number" inputmode="decimal" step="any" min="0" max="100" /><span class="unit">%</span></span></label>
-        <label>Battery health<span class="input-unit"><input name="health" type="number" inputmode="decimal" step="any" min="0" max="100" /><span class="unit">%</span></span></label>
       </div>
-      <p class="note">BB-2590 rating is in 12 V mode (two sections in parallel). Makers list 15 to 16.4 Ah.</p>
       <div class="plan-reset"><button type="button" class="secondary" data-action="clearPlan">Start a new plan</button></div>`)}
     ${pane("nets", "radio", "Nets", `
       <div class="net-list" data-out="nets"></div>
@@ -165,7 +159,9 @@ export const planCalculator: Calculator = {
     const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement;
 
     let plan: Plan = loadPlan(storage);
-    if (!plan.sites.length && !plan.nets.length) plan = emptyPlan(getSettings().heightUnit === "m" ? "m" : "ft");
+    // Heights follow the unit in Settings.
+    const settingsUnit = () => (getSettings().heightUnit === "m" ? "m" : "ft");
+    plan = withHeightUnit(plan, settingsUnit());
     // The net whose card is open: its paths draw bold, and "Add on map" adds to it.
     let activeNet = plan.nets[0]?.id ?? "";
     // The net a map tap adds a station to, while placing.
@@ -208,11 +204,12 @@ export const planCalculator: Calculator = {
       return rf > 0 ? { tx: String(Math.round((rf / TX_EFFICIENCY) * 10) / 10), rx: String(Math.round(Math.max(RX_MIN_W, rf * RX_SHARE) * 10) / 10) } : { tx: "", rx: "" };
     };
 
-    // A role's select for one station: C, AC, X or none.
+    // A role's select for one station: the list names each role in full; the closed box shows its letter.
     const roleSelect = (net: PlanNet, m: string) => {
       const role = roleOf(net, m);
-      const options = [`<option value="" ${role ? "" : "selected"}>–</option>`, ...STATION_ROLES.map((r) => `<option value="${r.id}" ${r.id === role ? "selected" : ""} title="${r.name}">${r.id}</option>`)].join("");
-      return `<select class="role-select${role ? " has-role" : ""}" data-action="role" aria-label="Role for ${escapeHtml(siteName(m))}: Net Control (C), Assistant Net Control (AC) or Guard (X)" title="${role ? STATION_ROLES.find((r) => r.id === role)!.name : "No role"}">${options}</select>`;
+      const options = [`<option value="" ${role ? "" : "selected"}>No role</option>`, ...STATION_ROLES.map((r) => `<option value="${r.id}" ${r.id === role ? "selected" : ""}>${r.name} (${r.id})</option>`)].join("");
+      const name = role ? STATION_ROLES.find((r) => r.id === role)!.name : "No role";
+      return `<span class="role-pick${role ? " has-role" : ""}" title="${name}"><select data-action="role" aria-label="Role for ${escapeHtml(siteName(m))}">${options}</select><span class="role-letter" aria-hidden="true">${role || "–"}</span></span>`;
     };
 
     // One net's card: its settings and its stations.
@@ -248,10 +245,11 @@ export const planCalculator: Calculator = {
             ${hasLadder || sat ? "" : num("sens", "Sensitivity", "dBm", 'max="0" placeholder="−110"')}
             ${net.type === "voicedata" && !sat ? num("voiceRate", "Voice stream", "kbps", `min="0" placeholder="${DEFAULT_VOICE_KBPS}"`) : ""}
           </div>
-          <details class="net-more"><summary>Radio power draw</summary>
+          <details class="net-more"><summary>Power draw and duty cycle</summary>
             <div class="fields">
               ${num("txDraw", "Draw on transmit", "W", `min="0" placeholder="${drawHint(net).tx}"`)}
               ${num("rxDraw", "Draw on receive", "W", `min="0" placeholder="${drawHint(net).rx}"`)}
+              ${num("talk", "TX duty cycle", "%", 'min="0" max="100" placeholder="10"')}
             </div>
             <p class="note">Blank uses an estimate from the power that leans high, so battery runtime errs short.</p>
           </details>
@@ -586,7 +584,7 @@ export const planCalculator: Calculator = {
       const n = sh.batteries;
       const bb = `${n} BB-2590${n === 1 ? "" : "s"}`;
       const run = sh.hours !== undefined
-        ? `<b>${hoursText(sh.hours)}</b> on ${bb}: ${watts(sh.totalW)} average at ${Number.parseFloat(plan.talk) || 0}% TX, ${Number.parseFloat(plan.health) || 0}% battery health.`
+        ? `<b>${hoursText(sh.hours)}</b> on ${bb}: ${watts(sh.totalW)} average, ${siteById(id)!.health || 80}% battery health.`
         : n
           ? "Set the nets' power to see how long the batteries last."
           : `${watts(sh.totalW)} average. Enter how many BB-2590s to see how long they last.`;
@@ -621,7 +619,10 @@ export const planCalculator: Calculator = {
           <div class="fields">
             <label>Name<input data-sf="name" type="text" maxlength="40" placeholder="Site ${i + 1}" value="${escapeHtml(s.name)}" /></label>
             <label>BB-2590s<input data-sb="batteries" type="number" inputmode="numeric" step="1" min="0" placeholder="0" value="${escapeHtml(s.batteries)}" /></label>
+            <label>BB-2590 rating<span class="input-unit"><input data-sb="batteryAh" type="number" inputmode="decimal" step="any" min="0" placeholder="${BB2590_AH}" value="${escapeHtml(s.batteryAh)}" /><span class="unit">Ah</span></span></label>
+            <label>Battery health<span class="input-unit"><input data-sb="health" type="number" inputmode="decimal" step="any" min="0" max="100" placeholder="80" value="${escapeHtml(s.health)}" /><span class="unit">%</span></span></label>
           </div>
+          <p class="note sheet-note">Rating is in 12 V mode (sections in parallel); makers list 15 to 16.4 Ah.</p>
           ${radios || `<p class="note">This site isn't on any net yet.</p>`}
           <div data-sheet-out="totals">${totalsHtml(s.id)}</div>
           <div class="net-actions"><button type="button" class="secondary danger-link" data-action="deleteSite">Delete site</button></div>
@@ -674,6 +675,7 @@ export const planCalculator: Calculator = {
         return;
       }
       if (el.dataset.sb === "batteries") site.batteries = el.value.slice(0, 4);
+      else if (el.dataset.sb === "batteryAh" || el.dataset.sb === "health") site[el.dataset.sb] = el.value.slice(0, 12);
       else if (el.dataset.sh === "height" && net) {
         if (el.value) site.heights[net] = el.value.slice(0, 12);
         else delete site.heights[net];
@@ -710,12 +712,12 @@ export const planCalculator: Calculator = {
               const freq = net.channel === "satcom" ? `TX ${escapeHtml(net.freq || "?")} / RX ${escapeHtml(net.rxFreq || "?")} MHz` : `${escapeHtml(net.freq || "?")} MHz`;
               const h = s.heights[net.id] || defaultHeight();
               return `<h2>${escapeHtml(net.name || `Net ${ni + 1}`)}: ${freq}${role ? ` · ${role} (${roleName(net, s.id)})` : ""}</h2>
-                <p>${NET_TYPES.find((t) => t.id === net.type)!.name} · ${channelShort(net.channel)} · ${escapeHtml(net.power || "?")} W · antenna ${escapeHtml(h)} ${plan.heightUnit} up${r.avgW !== undefined ? ` · ${watts(r.avgW)} average draw${r.estimated ? " (estimated)" : ""}` : ""}</p>${cuts}`;
+                <p>${NET_TYPES.find((t) => t.id === net.type)!.name} · ${channelShort(net.channel)} · ${escapeHtml(net.power || "?")} W · antenna ${escapeHtml(h)} ${plan.heightUnit} up${r.avgW !== undefined ? ` · ${watts(r.avgW)} average draw at ${escapeHtml(net.talk || "10")}% TX${r.estimated ? " (estimated)" : ""}` : ""}</p>${cuts}`;
             })
             .join("");
           const n = sh.batteries;
           const battery = sh.hours !== undefined
-            ? `${hoursText(sh.hours)} on ${n} BB-2590${n === 1 ? "" : "s"} (${watts(sh.totalW)} average, ${escapeHtml(plan.talk)}% TX, ${escapeHtml(plan.health)}% health, ${escapeHtml(plan.batteryAh)} Ah at ${BB2590_V} V each)`
+            ? `${hoursText(sh.hours)} on ${n} BB-2590${n === 1 ? "" : "s"} (${watts(sh.totalW)} average, ${escapeHtml(s.health || "80")}% health, ${escapeHtml(s.batteryAh || String(BB2590_AH))} Ah at ${BB2590_V} V each)`
             : "No batteries entered";
           const gen = sh.generator ? `${generatorText(sh.generator)} (${watts(sh.generator.loadW)} with every radio transmitting${sh.generator.chargeW ? " and batteries recharging" : ""}, power supplies at ${Math.round(SUPPLY_EFFICIENCY * 100)}%)` : "Set the nets' power";
           return `<section class="plan-print-site">
@@ -771,9 +773,8 @@ export const planCalculator: Calculator = {
     const offerPlan = (shared: SharedPlan, from: string) => {
       const open = () => {
         const remap = new Map(shared.presets.map((p) => [p.id, adoptPreset(p, "mesh")]));
-        plan = withPresetIds(shared.plan, remap);
+        plan = withHeightUnit(withPresetIds(shared.plan, remap), settingsUnit());
         field("planName").value = plan.name;
-        field("heightUnit").value = plan.heightUnit;
         activeNet = plan.nets[0]?.id ?? "";
         placingFor = "";
         changed(true);
@@ -896,19 +897,9 @@ export const planCalculator: Calculator = {
 
     // ---- Events ----
     field("planName").value = plan.name;
-    field("heightUnit").value = plan.heightUnit;
-    field("talk").value = plan.talk;
-    field("health").value = plan.health;
-    field("batteryAh").value = plan.batteryAh;
     form.querySelector('[data-pane="plan"]')!.addEventListener("input", () => {
       plan.name = field("planName").value.slice(0, 40);
-      plan.heightUnit = field("heightUnit").value === "m" ? "m" : "ft";
-      plan.talk = field("talk").value.slice(0, 12);
-      plan.health = field("health").value.slice(0, 12);
-      plan.batteryAh = field("batteryAh").value.slice(0, 12);
       changed(false);
-      for (const u of out("sheets").querySelectorAll("[data-hu]")) u.textContent = plan.heightUnit;
-      for (const i of out("sheets").querySelectorAll<HTMLInputElement>('[data-sh="height"]')) i.placeholder = defaultHeight();
     });
     twoTap(form.querySelector<HTMLButtonElement>('[data-action="clearPlan"]')!, "Tap again to clear the plan", () => {
       plan = emptyPlan(plan.heightUnit);

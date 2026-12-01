@@ -48,6 +48,10 @@ export interface PlanSite {
   heights: Record<string, string>;
   /** How many BB-2590 batteries the site has, as typed. */
   batteries: string;
+  /** Each BB-2590's rating in 12 V (parallel) mode, amp-hours, as typed; blank for 15. */
+  batteryAh: string;
+  /** Battery health: share of rated capacity the batteries still hold, percent, as typed; blank for 80. */
+  health: string;
   /** The antenna this site builds for each net, by net id: an Antenna Length design id. */
   antennas: Record<string, string>;
 }
@@ -77,6 +81,8 @@ export interface PlanNet {
   /** The radio's draw from its battery while transmitting and while listening, W, as typed; blank for an estimate. */
   txDraw: string;
   rxDraw: string;
+  /** TX duty cycle: share of the time the radio transmits, percent, as typed; blank for 10. */
+  talk: string;
   /** How the signal travels. */
   channel: NetChannel;
   /** NB SatCom: the receive (downlink) frequency, MHz, as typed; freq is transmit. */
@@ -92,12 +98,6 @@ export interface PlanNet {
 export interface Plan {
   name: string;
   heightUnit: "ft" | "m";
-  /** TX duty cycle: share of the time each radio transmits, percent, as typed. */
-  talk: string;
-  /** Battery health: share of each battery's rated capacity it still holds, percent, as typed. */
-  health: string;
-  /** Each BB-2590's rating in 12 V (parallel) mode, amp-hours, as typed. */
-  batteryAh: string;
   sites: PlanSite[];
   nets: PlanNet[];
 }
@@ -110,10 +110,10 @@ const MAX_TEXT = 40;
 export const PLAN_KEY = "rf-toolkit:plan";
 
 /** A new empty plan. */
-export const emptyPlan = (heightUnit: "ft" | "m" = "ft"): Plan => ({ name: "", heightUnit, talk: "10", health: "80", batteryAh: "15", sites: [], nets: [] });
+export const emptyPlan = (heightUnit: "ft" | "m" = "ft"): Plan => ({ name: "", heightUnit, sites: [], nets: [] });
 
 /** A new site at a point, with nothing else set yet. */
-export const newSite = (lat: number, lon: number, name = ""): PlanSite => ({ id: newId(), name, lat, lon, heights: {}, batteries: "", antennas: {} });
+export const newSite = (lat: number, lon: number, name = ""): PlanSite => ({ id: newId(), name, lat, lon, heights: {}, batteries: "", batteryAh: "", health: "", antennas: {} });
 
 /** A short random id. */
 export const newId = () => Math.random().toString(36).slice(2, 10);
@@ -140,6 +140,7 @@ export function newNet(type: NetType, n: number): PlanNet {
     voiceRate: "",
     txDraw: "",
     rxDraw: "",
+    talk: "",
     channel: "sc",
     rxFreq: "",
     members: [],
@@ -162,9 +163,10 @@ export function cleanPlan(raw: unknown): Plan {
   const r = (typeof raw === "object" && raw ? raw : {}) as Record<string, unknown>;
   const plan = emptyPlan(r.heightUnit === "m" ? "m" : "ft");
   plan.name = text(r.name);
-  plan.talk = numText(r.talk, "10");
-  plan.health = numText(r.health, "80");
-  plan.batteryAh = numText(r.batteryAh, "15");
+  // Plans from before these moved to sites and nets kept one value for the plan.
+  const oldTalk = numText(r.talk) === "10" ? "" : numText(r.talk);
+  const oldHealth = numText(r.health) === "80" ? "" : numText(r.health);
+  const oldAh = numText(r.batteryAh) === "15" ? "" : numText(r.batteryAh);
   // Plans from before per-net heights had one height per site.
   const oldHeight = new Map<string, string>();
   const seen = new Set<string>();
@@ -190,7 +192,7 @@ export function cleanPlan(raw: unknown): Plan {
       }
     }
     if (numText(o.height)) oldHeight.set(id, numText(o.height));
-    plan.sites.push({ id, name: text(o.name), lat, lon, heights, batteries: numText(o.batteries), antennas });
+    plan.sites.push({ id, name: text(o.name), lat, lon, heights, batteries: numText(o.batteries), batteryAh: numText(o.batteryAh) || oldAh, health: numText(o.health) || oldHealth, antennas });
   }
   for (const n of Array.isArray(r.nets) ? r.nets : []) {
     const o = (n ?? {}) as Record<string, unknown>;
@@ -223,6 +225,7 @@ export function cleanPlan(raw: unknown): Plan {
       voiceRate: numText(o.voiceRate),
       txDraw: numText(o.txDraw),
       rxDraw: numText(o.rxDraw),
+      talk: numText(o.talk) || oldTalk,
       channel,
       rxFreq: numText(o.rxFreq),
       members,
@@ -236,6 +239,18 @@ export function cleanPlan(raw: unknown): Plan {
     for (const n of plan.nets) if (n.members.includes(site.id) && !site.heights[n.id]) site.heights[n.id] = h;
   }
   return plan;
+}
+
+/** The plan with every antenna height in another unit. */
+export function withHeightUnit(plan: Plan, unit: "ft" | "m"): Plan {
+  if (plan.heightUnit === unit) return plan;
+  const f = unit === "m" ? 0.3048 : 1 / 0.3048;
+  const next: Plan = structuredClone(plan);
+  next.heightUnit = unit;
+  for (const s of next.sites) {
+    for (const [net, h] of Object.entries(s.heights)) s.heights[net] = String(Number((Number(h) * f).toPrecision(4)));
+  }
+  return next;
 }
 
 /** The active plan from storage, or an empty one. */
