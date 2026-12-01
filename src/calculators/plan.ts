@@ -12,7 +12,14 @@ import { PANE_ICONS, moveModeBar, pane, setupMapFirst, sideToggles } from "./map
 import { radioMarker } from "./radioIcon";
 import { twoTap } from "./twoTap";
 import { openNetIn } from "./planSession";
-import { loadPresets } from "./presetManager";
+import { adoptPreset, loadPresets } from "./presetManager";
+import { IMPORT_ACCEPT, NO_POINTS, SHARE_ICONS, downloadFile } from "./planBar";
+import { scanPlanQr, showPlanQr } from "./qrShare";
+import { RADIO_FILE, radioIconFile } from "./radioIcon";
+import { buildKml, buildZip, fileName } from "../lib/export";
+import { MAX_IMPORT_BYTES, buildDataPackage, importPoints } from "../lib/tak";
+import { linkLineStyle } from "../lib/linkLines";
+import { type SharedPlan, isEmptyPlan, packPlan, planFromShareHash, planShareHash, unpackPlan, withPresetIds } from "../lib/planShare";
 import { kindWords, mhz, offWords } from "./cosite";
 import { pathsMissingTerrain } from "./readiness";
 import { deratedSensitivity, fallbackEnvironment, getSettings } from "./settingsStore";
@@ -95,6 +102,24 @@ const template = `
         <button type="button" class="secondary" data-action="addNet">Add net</button>
       </div>`)}
     ${pane("sites", "pin", "Sites", `<div class="site-list" data-out="sites"></div>`)}
+    ${pane("share", "share", "Share", `
+      <div class="plan-card">
+        <h3 class="share-head">Export</h3>
+        <div class="share-grid">
+          <button type="button" class="share-choice" data-s="tak">${SHARE_ICONS.tak}TAK</button>
+          <button type="button" class="share-choice" data-s="kmz">${SHARE_ICONS.earth}Google Earth</button>
+          <button type="button" class="share-choice" data-s="file">${SHARE_ICONS.file}Plan file</button>
+          <button type="button" class="share-choice" data-s="link">${SHARE_ICONS.link}Send link</button>
+          <button type="button" class="share-choice" data-s="qr">${SHARE_ICONS.qr}QR code</button>
+        </div>
+        <h3 class="share-head">Import</h3>
+        <div class="share-grid">
+          <button type="button" class="share-choice" data-s="import" title="A plan file, or sites from KML, KMZ, CoT or a TAK data package">${SHARE_ICONS.file}From file</button>
+          <button type="button" class="share-choice" data-s="scan">${SHARE_ICONS.scan}Scan QR</button>
+        </div>
+        <input type="file" data-s="picker" accept=".json,${IMPORT_ACCEPT}" hidden />
+        <p class="note plan-status" data-out="shareStatus" role="status"></p>
+      </div>`)}
   </div>
 
   <div class="lb-map">
@@ -488,8 +513,159 @@ export const planCalculator: Calculator = {
       if (run !== healthRun) return;
       out("offline").innerHTML = short
         ? row("warn", "Terrain", `Missing for ${short} of ${paths.length} ${paths.length === 1 ? "path" : "paths"}. <a href="#ready">Ready check</a>`)
-        : row("ok", "Terrain", `Saved for all ${paths.length} ${paths.length === 1 ? "path" : "paths"}.`);
+        : row("ok", "Terrain", paths.length === 1 ? "Saved for the plan's path." : `Saved for all ${paths.length} paths.`);
     };
+
+    // ---- Share ----
+    const shareStatus = (text: string) => {
+      out("shareStatus").textContent = text;
+    };
+    const planTitle = () => plan.name.trim() || "RF Toolkit plan";
+    const shareUrl = () => `${location.origin}${location.pathname}${planShareHash(plan, presets())}`;
+    const nothing = () => {
+      if (plan.sites.length) return false;
+      shareStatus("Add a net with stations first.");
+      return true;
+    };
+
+    // The plan for Google Earth and TAK: every site, and every net's paths rated as on the map.
+    const planKmz = () => {
+      judgeAll();
+      const STATE = { good: "Good", marginal: "Marginal", fail: "Won't connect", unchecked: "Not checked yet" } as const;
+      const lines = plan.nets.flatMap((net, i) =>
+        (verdicts.get(net.id)?.pairs ?? []).flatMap((p) => {
+          const a = siteById(p.a);
+          const b = siteById(p.b);
+          if (!a || !b) return [];
+          const status = p.state === "unchecked" ? undefined : p.state === "good" ? linkLineStyle("good", p.link.profile) : p.state;
+          const name = net.name || `Net ${i + 1}`;
+          return [{ name: `${name}: ${siteName(p.a)} to ${siteName(p.b)}`, from: a, to: b, status, description: `${name}, ${net.freq} MHz. ${STATE[p.state]}, ${p.link.marginDb.toFixed(1)} dB margin.` }];
+        }),
+      );
+      const points = plan.sites.map((s) => ({
+        name: siteName(s.id),
+        lat: s.lat,
+        lon: s.lon,
+        description: plan.nets.filter((n) => n.members.includes(s.id)).map((n) => n.name).join(", ") || "Plan site",
+      }));
+      const kml = buildKml(planTitle(), points, lines, RADIO_FILE);
+      return { file: { name: fileName(planTitle(), "kmz"), data: buildZip([{ name: "doc.kml", data: new TextEncoder().encode(kml) }, radioIconFile()]) }, points };
+    };
+
+    // A plan from elsewhere replaces this one, so it asks first unless this one is empty.
+    const offerPlan = (shared: SharedPlan, from: string) => {
+      const open = () => {
+        const remap = new Map(shared.presets.map((p) => [p.id, adoptPreset(p, "mesh")]));
+        plan = withPresetIds(shared.plan, remap);
+        field("planName").value = plan.name;
+        field("heightUnit").value = plan.heightUnit;
+        activeNet = plan.nets[0]?.id ?? "";
+        placingFor = "";
+        changed(true);
+        if (map) fitAll(map);
+        shareStatus(`Opened ${plan.name ? `"${plan.name}"` : "the plan"} from ${from}.`);
+      };
+      if (isEmptyPlan(plan)) {
+        open();
+        return;
+      }
+      const box = document.createElement("dialog");
+      box.className = "qr-dialog";
+      const what = `${shared.plan.nets.length} ${shared.plan.nets.length === 1 ? "net" : "nets"}, ${shared.plan.sites.length} ${shared.plan.sites.length === 1 ? "site" : "sites"}`;
+      box.innerHTML = `<div class="qr-head"><h2>Open this plan?</h2></div>
+        <div class="qr-body">
+          <p class="qr-note"><b>${escapeHtml(shared.plan.name || "Unnamed plan")}</b> (${what}) replaces the plan here. Send yours as a file first to keep it.</p>
+          <div class="plan-offer"><button type="button" class="secondary" data-o="keep">Keep mine</button><button type="button" data-o="open">Open it</button></div>
+        </div>`;
+      box.addEventListener("close", () => box.remove());
+      box.querySelector('[data-o="keep"]')!.addEventListener("click", () => box.close());
+      box.querySelector('[data-o="open"]')!.addEventListener("click", () => {
+        box.close();
+        open();
+      });
+      document.body.append(box);
+      box.showModal();
+    };
+
+    const shareEl = (name: string) => form.querySelector<HTMLElement>(`[data-s="${name}"]`)!;
+    shareEl("tak").addEventListener("click", () => {
+      if (nothing()) return;
+      const { file, points } = planKmz();
+      downloadFile(fileName(planTitle(), "zip"), buildDataPackage(planTitle(), [file], points.map((p) => ({ ...p, description: `${p.description}, from RF Toolkit` }))) as BlobPart, "application/zip");
+      shareStatus("Exported. Import the .zip in ATAK, WinTAK or iTAK.");
+    });
+    shareEl("kmz").addEventListener("click", () => {
+      if (nothing()) return;
+      const { file } = planKmz();
+      downloadFile(file.name, file.data as BlobPart, "application/vnd.google-earth.kmz");
+      shareStatus("Exported. Open it in Google Earth or TAK.");
+    });
+    shareEl("file").addEventListener("click", () => {
+      if (nothing()) return;
+      downloadFile(fileName(planTitle(), "json"), packPlan(plan, presets()), "application/json");
+      shareStatus("Saved. Open it on another device with Import, From file.");
+    });
+    // On a phone the share sheet offers Messages, email and the rest; elsewhere the link is copied.
+    shareEl("link").addEventListener("click", async () => {
+      if (nothing()) return;
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: planTitle(), url: shareUrl() });
+          return;
+        }
+        await navigator.clipboard.writeText(shareUrl());
+        shareStatus("Link copied. Anyone you send it to sees these locations.");
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") shareStatus("Couldn't copy the link automatically in this browser.");
+      }
+    });
+    shareEl("qr").addEventListener("click", () => {
+      if (!nothing()) void showPlanQr(shareUrl());
+    });
+    shareEl("scan").addEventListener("click", () => void scanPlanQr());
+    const picker = shareEl("picker") as HTMLInputElement;
+    shareEl("import").addEventListener("click", () => {
+      picker.value = "";
+      picker.click();
+    });
+    picker.addEventListener("change", async () => {
+      const file = picker.files?.[0];
+      if (!file) return;
+      if (file.size > MAX_IMPORT_BYTES) {
+        shareStatus("That file is over 20 MB, too large to import.");
+        return;
+      }
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (/\.json$/i.test(file.name)) {
+          const shared = unpackPlan(new TextDecoder().decode(bytes));
+          if (shared) offerPlan(shared, "the file");
+          else shareStatus("That file isn't an RF Toolkit plan.");
+          return;
+        }
+        // Points from a map file become sites, ready to add to nets.
+        const points = await importPoints(file.name, bytes);
+        if (!points.length) {
+          shareStatus(NO_POINTS);
+          return;
+        }
+        const room = MAX_SITES - plan.sites.length;
+        const added = points.slice(0, Math.max(0, room));
+        plan.sites.push(...added.map((p) => ({ id: newId(), name: p.name.slice(0, 40), lat: p.lat, lon: p.lon, height: "" })));
+        changed(true);
+        if (map) fitAll(map);
+        const left = points.length - added.length;
+        shareStatus(
+          added.length
+            ? `Added ${added.length} ${added.length === 1 ? "site" : "sites"}. Add ${added.length === 1 ? "it" : "them"} to nets with a net's Add a site list.${left ? ` ${left} more didn't fit (up to ${MAX_SITES}).` : ""}`
+            : `No room for more sites (up to ${MAX_SITES}).`,
+        );
+      } catch {
+        shareStatus("That file couldn't be read.");
+      }
+    });
+    // These are share controls, not plan edits.
+    for (const type of ["input", "change"]) form.querySelector('[data-pane="share"]')!.addEventListener(type, (e) => e.stopPropagation());
 
     // After any change: save, and redraw. structure true also rebuilds the lists (which loses focus, so typing passes false).
     const changed = (structure: boolean) => {
@@ -626,6 +802,13 @@ export const planCalculator: Calculator = {
     renderSites();
     void renderHealth();
     void loadTerrain();
+    // A plan arriving by share link or QR code.
+    if (/^#plan\?plan=/.test(location.hash)) {
+      const shared = planFromShareHash(location.hash);
+      history.replaceState(null, "", "#plan");
+      const offer = () => (form.isConnected ? (shared ? offerPlan(shared, "the link") : hint("That share link couldn't be read.")) : setTimeout(offer, 50));
+      offer();
+    }
     moveModeBar(form);
     setupMapFirst(form, { panesKey: PANES_KEY, sidesKey: SIDES_KEY, rightName: "plan health" });
     return form;

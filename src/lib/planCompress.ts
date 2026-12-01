@@ -20,8 +20,8 @@ async function pipe(bytes: Uint8Array, stream: CompressionStream | Decompression
 /** True when this browser can compress (Safari 16.4 and later, Chrome, Firefox). */
 export const canCompress = () => typeof CompressionStream !== "undefined" && typeof DecompressionStream !== "undefined";
 
-/** The largest expanded plan accepted, bytes: matches the share link limit after base64. */
-const MAX_EXPANDED = 6000;
+/** The largest expanded plan accepted, bytes: matches each share link's limit after base64. A whole plan (#plan) is bigger. */
+const maxExpanded = (tool: string) => (tool === "plan" ? 40_000 : 6000);
 
 /**
  * A share link with its plan deflated: "#tool?plan=…" becomes "#tool?pz=…".
@@ -39,11 +39,11 @@ export async function compactShareUrl(url: string): Promise<string> {
  * "#tool?plan=…". Undefined when it isn't one, or can't be read.
  */
 export async function expandShareHash(hash: string): Promise<string | undefined> {
-  const m = /^#([a-z]+)\?pz=([A-Za-z0-9_-]{1,6000})$/.exec(hash);
+  const m = /^#([a-z]+)\?pz=([A-Za-z0-9_-]{1,30000})$/.exec(hash);
   if (!m || !canCompress()) return undefined;
   try {
     const bytes = await pipe(fromB64Url(m[2]), new DecompressionStream("deflate-raw"));
-    if (bytes.length > MAX_EXPANDED) return undefined;
+    if (bytes.length > maxExpanded(m[1])) return undefined;
     return `#${m[1]}?plan=${toB64Url(bytes)}`;
   } catch {
     return undefined;

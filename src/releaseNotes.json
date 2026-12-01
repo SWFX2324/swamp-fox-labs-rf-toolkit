@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.3",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "Plan: share the whole plan to TAK, Google Earth, a plan file, a link or a QR code. Paths carry their verdicts; the presets the nets use travel with it.",
+          "Plan: import a plan file or scan a plan's QR code. Sites from KML, KMZ, CoT or a TAK data package join the plan, ready to add to nets.",
+          "A shared plan asks before it replaces the one you have."
+        ],
+        "fix": [
+          "Plan health: \"Saved for all 1 path\" reads properly."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.2",
       "date": "2026-12-01",
       "notes": {

@@ -8,7 +8,7 @@ import { compactShareUrl, shareHashFromScan } from "../lib/planCompress";
 import { rfIcon } from "../ui/rfIcons";
 
 /** The tools whose plans travel by QR code. */
-const PLAN_TOOLS = ["link", "coverage", "mesh"];
+const PLAN_TOOLS = ["plan", "link", "coverage", "mesh"];
 
 /** A modal dialog with a title and a Close button; removed from the page when closed. */
 function dialog(title: string): { box: HTMLDialogElement; body: HTMLElement } {

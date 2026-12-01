@@ -2020,3 +2020,4 @@ main:has(.map-first) { max-width: none; }
 .plan-session-text { flex: 1; min-width: 0; font-size: 14px; line-height: 1.35; }
 .plan-session-text span { color: var(--text-2); font-size: 13px; }
 .plan-session button { flex: none; }
+.plan-offer { display: flex; gap: 8px; justify-content: flex-end; }
