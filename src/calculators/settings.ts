@@ -1,6 +1,7 @@
 // The Settings tab: the defaults the Link Analysis, Mesh Planner and Coverage
 // Analysis start from. Changing a field on a tab still overrides it there.
 
+import { resetTours } from "./tour";
 import { getSkyChoice, setSkyChoice } from "./skyTheme";
 import { asSkyChoice } from "../lib/sky";
 import type { Calculator } from ".";
@@ -112,6 +113,10 @@ const template = `
         <label>Picture sky
           <select name="sky"><option value="auto">Auto (by time of day)</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="night">Night</option></select>
         </label>
+      </div>
+      <div class="tips-row">
+        <button type="button" class="secondary" data-action="tips">Show tips again</button>
+        <span class="note" data-out="tipsStatus" role="status"></span>
       </div>
     </section>
   </div>
@@ -265,6 +270,12 @@ export const settingsCalculator: Calculator = {
       window.dispatchEvent(new Event(COORD_EVENT));
       fill(getSettings());
       summarize(getSettings());
+    });
+
+    // The first-visit tips on Home, Link, Coverage and Mesh, shown again on the next visit to each.
+    form.querySelector('[data-action="tips"]')!.addEventListener("click", () => {
+      resetTours();
+      form.querySelector<HTMLElement>('[data-out="tipsStatus"]')!.textContent = "Tips will show on your next visit to each page.";
     });
 
     fill(getSettings());

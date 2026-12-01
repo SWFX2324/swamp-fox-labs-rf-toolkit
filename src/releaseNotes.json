@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "2026.11.30.11",
+      "date": "2026-11-30",
+      "notes": {
+        "feature": [
+          "First-visit tips on Home, Link, Coverage and Mesh: a few short steps that point at the parts that matter. Skip ends them; Settings has Show tips again."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.11.30.10",
       "date": "2026-11-30",
       "notes": {

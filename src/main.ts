@@ -11,6 +11,7 @@ import { COORD_EVENT } from "./calculators/settings";
 import { startSky } from "./calculators/skyTheme";
 import { startReadyFlag } from "./calculators/readyFlag";
 import { expandShareHash } from "./lib/planCompress";
+import { maybeStartTour } from "./calculators/tour";
 
 // The pictures' sky: morning, afternoon or night, by the clock unless Settings picks one.
 startSky();
@@ -64,6 +65,8 @@ function show(): void {
   app.replaceChildren(calc ? calc.render() : renderHome());
   document.title = calc ? `${calc.title} · ${APP_NAME}` : APP_NAME;
   if (!calc) window.scrollTo(0, 0);
+  // A first visit to the home page, Link, Coverage or Mesh gets a few skippable tips.
+  maybeStartTour(calc?.id ?? "home");
 }
 
 // Coordinate display format, shared by every page with a location box.
