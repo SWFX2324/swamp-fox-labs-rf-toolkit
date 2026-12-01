@@ -7,6 +7,7 @@ import { linkBudgetCalculator } from "./linkBudget";
 import { meshCalculator } from "./mesh";
 import { powerPlanCalculator } from "./powerPlan";
 import { readyCheckCalculator } from "./readyCheck";
+import { troubleshootCalculator } from "./troubleshoot";
 import { satLinkCalculator } from "./satLink";
 import { satPointingCalculator } from "./satPointing";
 import { settingsCalculator } from "./settings";
@@ -35,6 +36,7 @@ export const calculators: Calculator[] = [
   powerPlanCalculator,
   converterCalculator,
   readyCheckCalculator,
+  troubleshootCalculator,
   settingsCalculator,
   aboutCalculator,
 ];

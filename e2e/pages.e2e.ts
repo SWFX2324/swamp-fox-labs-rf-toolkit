@@ -20,6 +20,7 @@ const PAGES: [hash: string, name: string, shows: string][] = [
   ["power", "Power Requirements Planning Tool", '[data-out="items"] .power-item'],
   ["convert", "Unit of Measure Conversion Tool", ".converter .card"],
   ["ready", "Ready Check", ".ready-verdict:not(:empty)"],
+  ["troubleshoot", "Can't Talk Troubleshooter", ".ts-symptom"],
   ["settings", "Settings", '[data-out="summary"] .tile'],
   ["about", "About", ".about-section"],
 ];

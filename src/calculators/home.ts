@@ -26,6 +26,7 @@ const CARDS: Record<string, { icon?: string; svg?: string; blurb: string }> = {
   power: { icon: powerArt, blurb: "Add up your equipment's power draw and size a generator to carry it." },
   convert: { icon: converterArt, blurb: "Convert watts and dBm, SWR and return loss, dBi and dBd, and decibel ratios." },
   ready: { svg: rfIcon("shield"), blurb: "Check that the app, maps and terrain your plans need are saved before you lose signal." },
+  troubleshoot: { svg: rfIcon("wrench"), blurb: "Step-by-step checks when a radio link won't work, most likely cause first." },
 };
 
 const ARROW = rfIcon("chevronRight");
@@ -35,7 +36,7 @@ const GROUPS: [title: string, ids: string[]][] = [
   ["Map planning", ["link", "coverage", "mesh"]],
   ["Antennas and satellite", ["antenna", "satlink", "sat"]],
   ["Station", ["coax", "power", "convert"]],
-  ["Field", ["ready"]],
+  ["Field", ["ready", "troubleshoot"]],
 ];
 
 /** The home page: the banner, then a card for each tool in its group, with its picture, name and a one-line description. */

@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "2026.11.30.8",
+      "date": "2026-11-30",
+      "notes": {
+        "feature": [
+          "Can't Talk Troubleshooter: pick what's happening (nobody hears anybody, one-way, broken, stopped working, or a data link won't connect) and work down the checks, most likely first. Tap each as you go."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.11.30.7",
       "date": "2026-11-30",
       "notes": {
