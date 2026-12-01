@@ -21,16 +21,33 @@ export const NET_TYPES: { id: NetType; name: string }[] = [
   { id: "voicedata", name: "Voice & Data" },
 ];
 
+/** How a net's signal travels: one channel, hopping, or through a narrowband satellite. */
+export type NetChannel = "sc" | "hop" | "satcom";
+
+export const NET_CHANNELS: { id: NetChannel; name: string; short: string }[] = [
+  { id: "sc", name: "Single Channel", short: "SC" },
+  { id: "hop", name: "Frequency Hopping", short: "Freq Hop" },
+  { id: "satcom", name: "Narrow Band SATCOM", short: "NB SatCom" },
+];
+
+/** A station's job on a net, by its shorthand: net control is the net's control field. */
+export type StationRole = "C" | "AC" | "X";
+
+export const STATION_ROLES: { id: StationRole; name: string }[] = [
+  { id: "C", name: "Net Control" },
+  { id: "AC", name: "Assistant Net Control" },
+  { id: "X", name: "Guard" },
+];
+
 export interface PlanSite {
   id: string;
   name: string;
   lat: number;
   lon: number;
-  /** Antenna height in the plan's height unit, as typed. */
-  height: string;
-  /** The site's battery: amp-hours and volts, as typed; blank for none. */
-  batteryAh: string;
-  batteryV: string;
+  /** Each net's antenna height at this site, by net id, in the plan's height unit, as typed. */
+  heights: Record<string, string>;
+  /** How many BB-2590 batteries the site has, as typed. */
+  batteries: string;
   /** The antenna this site builds for each net, by net id: an Antenna Length design id. */
   antennas: Record<string, string>;
 }
@@ -60,19 +77,27 @@ export interface PlanNet {
   /** The radio's draw from its battery while transmitting and while listening, W, as typed; blank for an estimate. */
   txDraw: string;
   rxDraw: string;
+  /** How the signal travels. */
+  channel: NetChannel;
+  /** NB SatCom: the receive (downlink) frequency, MHz, as typed; freq is transmit. */
+  rxFreq: string;
   /** The stations, as site ids, in order. */
   members: string[];
-  /** Voice nets: the net control station's site id. */
+  /** The net control station's site id (C). Voice nets are judged from it. */
   control: string;
+  /** Assistant net control (AC, one per net) and guards (X), by site id. */
+  roles: Record<string, "AC" | "X">;
 }
 
 export interface Plan {
   name: string;
   heightUnit: "ft" | "m";
-  /** Share of the time each radio transmits, percent, as typed: for battery runtime. */
+  /** TX duty cycle: share of the time each radio transmits, percent, as typed. */
   talk: string;
-  /** Share of each battery's rating that can be used, percent, as typed. */
-  usable: string;
+  /** Battery health: share of each battery's rated capacity it still holds, percent, as typed. */
+  health: string;
+  /** Each BB-2590's rating in 12 V (parallel) mode, amp-hours, as typed. */
+  batteryAh: string;
   sites: PlanSite[];
   nets: PlanNet[];
 }
@@ -85,10 +110,10 @@ const MAX_TEXT = 40;
 export const PLAN_KEY = "rf-toolkit:plan";
 
 /** A new empty plan. */
-export const emptyPlan = (heightUnit: "ft" | "m" = "ft"): Plan => ({ name: "", heightUnit, talk: "10", usable: "80", sites: [], nets: [] });
+export const emptyPlan = (heightUnit: "ft" | "m" = "ft"): Plan => ({ name: "", heightUnit, talk: "10", health: "80", batteryAh: "15", sites: [], nets: [] });
 
 /** A new site at a point, with nothing else set yet. */
-export const newSite = (lat: number, lon: number, name = ""): PlanSite => ({ id: newId(), name, lat, lon, height: "", batteryAh: "", batteryV: "", antennas: {} });
+export const newSite = (lat: number, lon: number, name = ""): PlanSite => ({ id: newId(), name, lat, lon, heights: {}, batteries: "", antennas: {} });
 
 /** A short random id. */
 export const newId = () => Math.random().toString(36).slice(2, 10);
@@ -115,8 +140,11 @@ export function newNet(type: NetType, n: number): PlanNet {
     voiceRate: "",
     txDraw: "",
     rxDraw: "",
+    channel: "sc",
+    rxFreq: "",
     members: [],
     control: "",
+    roles: {},
   };
 }
 
@@ -135,7 +163,10 @@ export function cleanPlan(raw: unknown): Plan {
   const plan = emptyPlan(r.heightUnit === "m" ? "m" : "ft");
   plan.name = text(r.name);
   plan.talk = numText(r.talk, "10");
-  plan.usable = numText(r.usable, "80");
+  plan.health = numText(r.health, "80");
+  plan.batteryAh = numText(r.batteryAh, "15");
+  // Plans from before per-net heights had one height per site.
+  const oldHeight = new Map<string, string>();
   const seen = new Set<string>();
   for (const s of Array.isArray(r.sites) ? r.sites : []) {
     const o = (s ?? {}) as Record<string, unknown>;
@@ -151,7 +182,15 @@ export function cleanPlan(raw: unknown): Plan {
         if (idOf(net) && typeof design === "string" && findDesign(design)) antennas[net] = design;
       }
     }
-    plan.sites.push({ id, name: text(o.name), lat, lon, height: text(o.height, 12), batteryAh: numText(o.batteryAh), batteryV: numText(o.batteryV), antennas });
+    const heights: Record<string, string> = {};
+    if (typeof o.heights === "object" && o.heights) {
+      for (const [net, h] of Object.entries(o.heights as Record<string, unknown>).slice(0, MAX_NETS * 2)) {
+        const v = numText(h);
+        if (idOf(net) && v) heights[net] = v;
+      }
+    }
+    if (numText(o.height)) oldHeight.set(id, numText(o.height));
+    plan.sites.push({ id, name: text(o.name), lat, lon, heights, batteries: numText(o.batteries), antennas });
   }
   for (const n of Array.isArray(r.nets) ? r.nets : []) {
     const o = (n ?? {}) as Record<string, unknown>;
@@ -160,6 +199,14 @@ export function cleanPlan(raw: unknown): Plan {
     const type = (["voice", "data", "voicedata"] as const).find((t) => t === o.type) ?? "voice";
     const members = [...new Set((Array.isArray(o.members) ? o.members : []).map(idOf).filter((m) => seen.has(m)))].slice(0, MAX_MEMBERS);
     const control = idOf(o.control);
+    const roles: Record<string, "AC" | "X"> = {};
+    if (typeof o.roles === "object" && o.roles) {
+      for (const [site, role] of Object.entries(o.roles as Record<string, unknown>)) {
+        if (!members.includes(site) || site === control) continue;
+        if (role === "X" || (role === "AC" && !Object.values(roles).includes("AC"))) roles[site] = role;
+      }
+    }
+    const channel = (["sc", "hop", "satcom"] as const).find((c) => c === o.channel) ?? (o.mode === "hopping" ? "hop" : "sc");
     plan.nets.push({
       id,
       name: text(o.name),
@@ -176,9 +223,17 @@ export function cleanPlan(raw: unknown): Plan {
       voiceRate: numText(o.voiceRate),
       txDraw: numText(o.txDraw),
       rxDraw: numText(o.rxDraw),
+      channel,
+      rxFreq: numText(o.rxFreq),
       members,
       control: members.includes(control) ? control : "",
+      roles,
     });
+  }
+  for (const site of plan.sites) {
+    const h = oldHeight.get(site.id);
+    if (!h) continue;
+    for (const n of plan.nets) if (n.members.includes(site.id) && !site.heights[n.id]) site.heights[n.id] = h;
   }
   return plan;
 }
@@ -202,9 +257,36 @@ export function savePlan(storage: StorageLike, plan: Plan): boolean {
   }
 }
 
-/** The net control station for a voice net: the one marked, or the first member. */
+/** The net control station for a voice net: the one marked, or the first member with no role. */
 export function controlOf(net: PlanNet): string | undefined {
-  return net.members.includes(net.control) ? net.control : net.members[0];
+  // Unmarked, it's the first station without another role.
+  return net.members.includes(net.control) ? net.control : (net.members.find((m) => !net.roles[m]) ?? net.members[0]);
+}
+
+/** A station's role on a net, or "" for none. */
+export function roleOf(net: PlanNet, siteId: string): StationRole | "" {
+  if (!net.members.includes(siteId)) return "";
+  if (controlOf(net) === siteId && (net.control === siteId || net.type === "voice")) return "C";
+  return net.roles[siteId] ?? "";
+}
+
+/** Sets a station's role: C moves net control there, AC moves the assistant there, X adds a guard. */
+export function setRole(net: PlanNet, siteId: string, role: StationRole | ""): void {
+  if (!net.members.includes(siteId)) return;
+  delete net.roles[siteId];
+  if (net.control === siteId) net.control = "";
+  if (role === "C") net.control = siteId;
+  else if (role === "AC") {
+    for (const [s, r] of Object.entries(net.roles)) if (r === "AC") delete net.roles[s];
+    net.roles[siteId] = "AC";
+  } else if (role === "X") net.roles[siteId] = "X";
+}
+
+/** Takes a site off a net, with its role. */
+export function removeMember(net: PlanNet, siteId: string): void {
+  net.members = net.members.filter((m) => m !== siteId);
+  if (net.control === siteId) net.control = "";
+  delete net.roles[siteId];
 }
 
 /** True for nets judged as voice (Voice only). Data and Voice & Data nets are judged on data. */
@@ -216,7 +298,8 @@ export const isVoiceOnly = (net: PlanNet) => net.type === "voice";
  */
 export function netPairs(net: PlanNet): [string, string][] {
   const m = net.members;
-  if (m.length < 2) return [];
+  // A satellite net's stations reach each other through the satellite, not over the ground.
+  if (m.length < 2 || net.channel === "satcom") return [];
   if (isVoiceOnly(net)) {
     const c = controlOf(net)!;
     return m.filter((s) => s !== c).map((s) => [c, s]);
@@ -247,10 +330,11 @@ export function planPaths(plan: Plan): { a: LatLon; b: LatLon }[] {
 /** The radios at a site, one per net it's in, for the co-site check. Frequency-hopping nets are left out: they have no one frequency. */
 export function siteRadios(plan: Plan, siteId: string): { net: PlanNet; radio: SiteRadio }[] {
   return plan.nets
-    .filter((n) => n.members.includes(siteId) && n.mode !== "hopping")
+    .filter((n) => n.members.includes(siteId) && n.channel !== "hop" && n.mode !== "hopping")
     .map((net) => {
       const f = Number.parseFloat(net.freq);
-      return { net, radio: { name: net.name, txMHz: f, rxMHz: f, widthKHz: Number.parseFloat(net.width) } };
+      const rx = net.channel === "satcom" ? Number.parseFloat(net.rxFreq) : f;
+      return { net, radio: { name: net.name, txMHz: f, rxMHz: rx > 0 ? rx : f, widthKHz: Number.parseFloat(net.width) } };
     });
 }
 
@@ -261,6 +345,6 @@ export function netProblems(net: PlanNet): string[] {
   if (!(Number.parseFloat(net.width) > 0)) out.push("No channel width.");
   if (!(Number.parseFloat(net.power) > 0)) out.push("No transmit power.");
   if (net.members.length < 2) out.push(net.members.length ? "Only one station." : "No stations.");
-  if (net.type !== "voice" && !net.preset) out.push("No radio preset for the data rate.");
+  if (net.type !== "voice" && !net.preset && net.channel !== "satcom") out.push("No radio preset for the data rate.");
   return out;
 }

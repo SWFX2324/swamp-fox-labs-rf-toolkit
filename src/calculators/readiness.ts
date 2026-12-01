@@ -165,7 +165,7 @@ export async function checkReadiness(): Promise<ReadyReport> {
   const mesh = readMeshPlan(storage);
   const whole = readPlanPlan(storage);
   rows.push(
-    await planRow("plan", "Plan", "#plan", whole, "No nets with two or more stations."),
+    await planRow("plan", "Net Planner", "#plan", whole, "No nets with two or more stations."),
     await planRow("link", "Link", "#link", link, "No link placed."),
     await planRow("coverage", "Coverage", "#coverage", coverage, "No site placed."),
     await planRow("mesh", "Mesh", "#mesh", mesh, "Fewer than 2 nodes placed."),

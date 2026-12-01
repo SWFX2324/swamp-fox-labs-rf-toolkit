@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { type Plan, cleanPlan, controlOf, netPairs, netProblems, newNet, planPaths, siteRadios } from "./plan";
 import { cositeHits } from "./intermod";
 
-const site = (id: string, lat: number, lon: number) => ({ id, name: id.toUpperCase(), lat, lon, height: "10", batteryAh: "", batteryV: "", antennas: {} });
+const site = (id: string, lat: number, lon: number) => ({ id, name: id.toUpperCase(), lat, lon, heights: {}, batteries: "", antennas: {} });
 
 function samplePlan(): Plan {
   const voice = { ...newNet("voice", 1), id: "v1", freq: "150", members: ["a", "b", "c"], control: "b" };
   const data = { ...newNet("data", 2), id: "d1", freq: "151", width: "12.5", preset: "p1", members: ["a", "b", "c"] };
-  return { name: "Test", heightUnit: "ft", talk: "10", usable: "80", sites: [site("a", 33, -80), site("b", 33.1, -80), site("c", 33.2, -80)], nets: [voice, data] };
+  return { name: "Test", heightUnit: "ft", talk: "10", health: "80", batteryAh: "15", sites: [site("a", 33, -80), site("b", 33.1, -80), site("c", 33.2, -80)], nets: [voice, data] };
 }
 
 describe("plan", () => {
@@ -50,5 +50,49 @@ describe("plan", () => {
     expect(p.nets[0].control).toBe("");
     expect(p.nets[1].type).toBe("voice");
     expect(cleanPlan("nonsense").nets).toEqual([]);
+  });
+});
+
+describe("roles, modes and per-net heights", () => {
+  it("gives a station one role: C moves net control, AC moves the assistant, X adds guards", async () => {
+    const { setRole, roleOf } = await import("./plan");
+    const net = { ...newNet("voice", 1), members: ["a", "b", "c"] };
+    expect(roleOf(net, "a")).toBe("C");
+    setRole(net, "b", "C");
+    expect([roleOf(net, "a"), roleOf(net, "b")]).toEqual(["", "C"]);
+    setRole(net, "a", "AC");
+    setRole(net, "c", "AC");
+    expect([roleOf(net, "a"), roleOf(net, "c")]).toEqual(["", "AC"]);
+    setRole(net, "a", "X");
+    setRole(net, "b", "X");
+    setRole(net, "c", "");
+    // With no C marked, the first station without a role is net control.
+    expect([roleOf(net, "a"), roleOf(net, "b"), roleOf(net, "c")]).toEqual(["X", "X", "C"]);
+    const data = { ...newNet("data", 2), members: ["a", "b"] };
+    expect(roleOf(data, "a")).toBe("");
+  });
+
+  it("moves an old plan's one site height onto each of its nets, and reads modes back", () => {
+    const raw = JSON.parse(JSON.stringify(samplePlan()));
+    raw.sites[0].height = "25";
+    delete raw.sites[0].heights;
+    raw.nets[0].mode = "hopping";
+    delete raw.nets[0].channel;
+    raw.nets[1].channel = "satcom";
+    raw.nets[0].roles = { b: "AC", c: "AC", z: "X" };
+    const p = cleanPlan(raw);
+    expect(p.sites[0].heights).toEqual({ [p.nets[0].id]: "25", [p.nets[1].id]: "25" });
+    expect(p.nets.map((n) => n.channel)).toEqual(["hop", "satcom"]);
+    // B is net control, so it keeps C; one AC only, and only real stations.
+    expect(p.nets[0].roles).toEqual({ c: "AC" });
+  });
+
+  it("leaves satellite nets out of the ground paths, and uses their receive frequency for co-site", async () => {
+    const { netPairs, siteRadios } = await import("./plan");
+    const p = samplePlan();
+    p.nets[1] = { ...p.nets[1], channel: "satcom", freq: "300", rxFreq: "250" };
+    expect(netPairs(p.nets[1])).toEqual([]);
+    const r = siteRadios(p, "a").find((x) => x.net.id === p.nets[1].id)!;
+    expect([r.radio.txMHz, r.radio.rxMHz]).toEqual([300, 250]);
   });
 });

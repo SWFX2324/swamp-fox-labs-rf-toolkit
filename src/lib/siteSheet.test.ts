@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { type Plan, cleanPlan, newNet } from "./plan";
-import { hoursText, radioDraw, siteSheet } from "./siteSheet";
+import { BB2590_V, CHARGE_HOURS, SUPPLY_EFFICIENCY, hoursText, pickGenerator, radioDraw, siteSheet } from "./siteSheet";
 
 function plan(): Plan {
   return {
     name: "P",
     heightUnit: "ft",
     talk: "10",
-    usable: "80",
+    health: "80",
+    batteryAh: "15",
     sites: [
-      { id: "a", name: "A", lat: 33, lon: -80, height: "", batteryAh: "20", batteryV: "12", antennas: { v1: "dipole" } },
-      { id: "b", name: "B", lat: 33.1, lon: -80, height: "", batteryAh: "", batteryV: "", antennas: {} },
+      { id: "a", name: "A", lat: 33, lon: -80, heights: {}, batteries: "2", antennas: { v1: "dipole" } },
+      { id: "b", name: "B", lat: 33.1, lon: -80, heights: {}, batteries: "", antennas: {} },
     ],
     nets: [
       { ...newNet("voice", 1), id: "v1", freq: "146", power: "5", members: ["a", "b"] },
@@ -28,14 +29,26 @@ describe("site sheets", () => {
     expect(radioDraw(plan().nets[1])).toMatchObject({ txW: 6, rxW: 3, txEstimated: false, rxEstimated: false });
   });
 
-  it("works out a site's runtime from its battery and every radio it runs", () => {
+  it("works out runtime from the BB-2590s, their health and every radio at the duty cycle", () => {
     const sh = siteSheet(plan(), "a");
     // Voice: 0.1 × 14.29 + 0.9 × 1; data: 0.1 × 6 + 0.9 × 3.
     const total = 0.1 * (5 / 0.35) + 0.9 + 0.1 * 6 + 0.9 * 3;
     expect(sh.totalW).toBeCloseTo(total);
-    expect(sh.usableWh).toBeCloseTo(192);
-    expect(sh.hours).toBeCloseTo(192 / total);
+    // Two batteries of 15 Ah at 14.4 V, 80% health: 345.6 Wh.
+    expect(sh.usableWh).toBeCloseTo(2 * 15 * 14.4 * 0.8);
+    expect(sh.hours).toBeCloseTo((2 * 15 * 14.4 * 0.8) / total);
     expect(siteSheet(plan(), "b").hours).toBeUndefined();
+  });
+
+  it("sizes a generator for every radio keying at once plus recharging", () => {
+    const sh = siteSheet(plan(), "a");
+    const charge = (2 * 15 * BB2590_V) / CHARGE_HOURS / SUPPLY_EFFICIENCY;
+    expect(sh.peakW).toBeCloseTo(5 / 0.35 + 6);
+    expect(sh.generator).toMatchObject({ kw: 1, count: 1 });
+    expect(sh.generator!.loadW).toBeCloseTo((5 / 0.35 + 6) / SUPPLY_EFFICIENCY + charge);
+    expect(pickGenerator(800)).toMatchObject({ kw: 1 });
+    expect(pickGenerator(801)).toMatchObject({ kw: 2 });
+    expect(pickGenerator(100_000)).toMatchObject({ kw: 60, count: 3 });
   });
 
   it("cuts the site's antenna for each net at the net's frequency", () => {

@@ -1,13 +1,22 @@
-// A site's sheet: the radios it runs (one per net it's on), what they draw
-// from its battery, how long the battery lasts, and the antenna it builds for
-// each net, cut to the net's frequency.
+// A site's sheet: the radios it runs (one per net it's on), what they draw,
+// how long its BB-2590s last, the generator that would carry it, and the
+// antenna it builds for each net, cut to the net's frequency and raised to
+// that net's height.
 //
 // Draw is estimated only where the radio's own figures aren't entered, and the
 // estimate leans high so runtime errs short:
 // - Transmit: the RF power at 35% efficiency (typical radios do 40 to 60%).
 // - Receive: a tenth of the RF power, and never under 1 W (it covers the
 //   receiver, display and any data processing).
-// Average draw weighs the two by the plan's talk ratio.
+// Average draw weighs the two by the plan's TX duty cycle.
+//
+// Battery: each BB-2590 in 12 V (parallel) mode is its amp-hour rating at
+// 14.4 V nominal; makers rate them 216 to 298 Wh, and the default 15 Ah is the
+// low end. Battery health scales that to what the batteries still hold.
+//
+// Generator: every radio keying at once, through power supplies at 85%, plus
+// recharging the site's batteries in about 4 hours, kept under 80% of the
+// generator's rating.
 
 import { type AntennaDesign, type ElementLength, elementLengths, findDesign } from "./antenna";
 import type { Plan, PlanNet } from "./plan";
@@ -17,6 +26,18 @@ export const TX_EFFICIENCY = 0.35;
 /** Receive draw as a share of RF power, and its floor, W. */
 export const RX_SHARE = 0.1;
 export const RX_MIN_W = 1;
+/** A BB-2590's nominal voltage in 12 V (parallel) mode. */
+export const BB2590_V = 14.4;
+/** Default BB-2590 rating in 12 V mode, Ah: the low end of what makers list. */
+export const BB2590_AH = 15;
+/** AC to DC power supply and charger efficiency. */
+export const SUPPLY_EFFICIENCY = 0.85;
+/** Hours to recharge a site's batteries, for the generator load. */
+export const CHARGE_HOURS = 4;
+/** Keep a generator's load at or under this share of its rating. */
+export const GENERATOR_LIMIT = 0.8;
+/** Common portable and trailer generator sizes, kW. */
+export const GENERATOR_KW = [1, 2, 3, 5, 10, 15, 30, 60] as const;
 
 const num = (v: string) => {
   const x = Number.parseFloat(v);
@@ -36,7 +57,7 @@ export function radioDraw(net: PlanNet): { txW: number; rxW: number; txEstimated
 
 export interface SiteRadioSheet {
   net: PlanNet;
-  /** Average draw at the talk ratio, W; undefined without power or draw figures. */
+  /** Average draw at the duty cycle, W; undefined without power or draw figures. */
   avgW?: number;
   txW?: number;
   rxW?: number;
@@ -45,23 +66,47 @@ export interface SiteRadioSheet {
   antenna?: { design: AntennaDesign; lengths: ElementLength[] };
 }
 
+export interface GeneratorPick {
+  kw: number;
+  /** How many of that size; more than one only past the largest. */
+  count: number;
+  /** The load it carries, W. */
+  loadW: number;
+  /** Of which, recharging the batteries, W. */
+  chargeW: number;
+}
+
 export interface SiteSheet {
   radios: SiteRadioSheet[];
   /** All the radios' average draw together, W. */
   totalW: number;
-  /** Radios with no power figure, left out of the total. */
+  /** All the radios transmitting at once, W DC. */
+  peakW: number;
+  /** Radios with no power figure, left out of the totals. */
   unknown: number;
-  /** Usable battery energy, Wh; undefined without a battery. */
+  /** BB-2590s at the site. */
+  batteries: number;
+  /** Battery energy at the plan's health, Wh; undefined without batteries. */
   usableWh?: number;
-  /** Battery runtime, hours; undefined without a battery or any draw. */
+  /** Battery runtime, hours; undefined without batteries or any draw. */
   hours?: number;
+  generator?: GeneratorPick;
+}
+
+/** The smallest generator that keeps a load under the limit; past the largest, the fewest of those. */
+export function pickGenerator(loadW: number, chargeW = 0): GeneratorPick | undefined {
+  if (!(loadW > 0)) return undefined;
+  for (const kw of GENERATOR_KW) if (loadW <= kw * 1000 * GENERATOR_LIMIT) return { kw, count: 1, loadW, chargeW };
+  const kw = GENERATOR_KW[GENERATOR_KW.length - 1];
+  return { kw, count: Math.ceil(loadW / (kw * 1000 * GENERATOR_LIMIT)), loadW, chargeW };
 }
 
 /** The sheet for one site of a plan. */
 export function siteSheet(plan: Plan, siteId: string): SiteSheet {
   const site = plan.sites.find((s) => s.id === siteId);
   const talk = Math.min(100, Math.max(0, num(plan.talk) ?? 10)) / 100;
-  const usable = Math.min(100, Math.max(0, num(plan.usable) ?? 80)) / 100;
+  const health = Math.min(100, Math.max(0, num(plan.health) ?? 80)) / 100;
+  const ah = num(plan.batteryAh);
   const radios = plan.nets
     .filter((n) => n.members.includes(siteId))
     .map((net): SiteRadioSheet => {
@@ -74,15 +119,19 @@ export function siteSheet(plan: Plan, siteId: string): SiteSheet {
         : { net, estimated: false, antenna };
     });
   const totalW = radios.reduce((t, r) => t + (r.avgW ?? 0), 0);
-  const ah = num(site?.batteryAh ?? "");
-  const v = num(site?.batteryV ?? "");
-  const usableWh = ah && ah > 0 && v && v > 0 ? ah * v * usable : undefined;
+  const peakW = radios.reduce((t, r) => t + (r.txW ?? 0), 0);
+  const batteries = Math.max(0, Math.floor(num(site?.batteries ?? "") ?? 0));
+  const usableWh = batteries > 0 && ah && ah > 0 ? batteries * ah * BB2590_V * health : undefined;
+  const chargeW = batteries > 0 && ah && ah > 0 ? (batteries * ah * BB2590_V) / CHARGE_HOURS / SUPPLY_EFFICIENCY : 0;
   return {
     radios,
     totalW,
+    peakW,
     unknown: radios.filter((r) => r.avgW === undefined).length,
+    batteries,
     usableWh,
     hours: usableWh !== undefined && totalW > 0 ? usableWh / totalW : undefined,
+    generator: peakW > 0 ? pickGenerator(peakW / SUPPLY_EFFICIENCY + chargeW, chargeW) : undefined,
   };
 }
 
@@ -92,3 +141,6 @@ export function hoursText(h: number): string {
   if (h < 10) return `${Math.floor(h * 10) / 10} h`;
   return h < 72 ? `${Math.floor(h)} h` : `${Math.floor(h / 24)} days`;
 }
+
+/** A generator pick in words: "2 kW", or "3 × 60 kW". */
+export const generatorText = (g: GeneratorPick) => (g.count > 1 ? `${g.count} × ${g.kw} kW` : `${g.kw} kW`);

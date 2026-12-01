@@ -1,6 +1,23 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.7",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "Plan is now Net Planner.",
+          "Station roles on every net: C (Net Control), AC (Assistant Net Control) and X (Guard).",
+          "Net mode: Single Channel (SC), Frequency Hopping (Freq Hop) or Narrow Band SATCOM (NB SatCom). SatCom nets take transmit and receive frequencies and aren't checked over the ground.",
+          "Each site sets an antenna height and antenna for every net it's on.",
+          "Sites: number of BB-2590s, with runtime from the battery rating, TX duty cycle and battery health, and a recommended generator size.",
+          "Plan health is shorter: one line per net, co-site and offline terrain, with details on a tap."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.6",
       "date": "2026-12-01",
       "notes": {

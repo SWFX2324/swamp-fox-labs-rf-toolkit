@@ -75,7 +75,7 @@ export function netToMesh(plan: Plan, net: PlanNet): { settings: Record<string, 
   });
   const nodes = net.members.flatMap((id) => {
     const s = at.get(id);
-    return s ? [{ name: siteLabel(plan, id), lat: s.lat, lon: s.lon, height: s.height, planSite: id }] : [];
+    return s ? [{ name: siteLabel(plan, id), lat: s.lat, lon: s.lon, height: s.heights[net.id] ?? "", planSite: id }] : [];
   });
   return { settings: tabState(settings), nodes, traffic: { gateway: 0, flows: [] } };
 }
@@ -111,16 +111,19 @@ export function meshToPlan(plan: Plan, netId: string, saved: unknown): Plan {
     if (site) {
       // A name that's only the site's number stays blank, so it renumbers with the list.
       const label = `Site ${next.sites.indexOf(site) + 1}`;
-      Object.assign(site, { lat, lon, height, name: name === label ? site.name : name });
+      Object.assign(site, { lat, lon, name: name === label ? site.name : name });
     } else {
       if (next.sites.length >= MAX_SITES) continue;
-      site = { ...newSite(lat, lon, name), height };
+      site = newSite(lat, lon, name);
       next.sites.push(site);
     }
+    if (height) site.heights[netId] = height;
+    else delete site.heights[netId];
     if (!members.includes(site.id) && members.length < MAX_MEMBERS) members.push(site.id);
   }
   net.members = members;
   if (!members.includes(net.control)) net.control = "";
+  for (const s of Object.keys(net.roles)) if (!members.includes(s)) delete net.roles[s];
   return next;
 }
 
@@ -145,8 +148,8 @@ export function netToLink(plan: Plan, net: PlanNet, a: string, b: string): { set
     rxSens: net.sens,
     txGain: net.gain,
     rxGain: net.gain,
-    txHeight: sa.height,
-    rxHeight: sb.height,
+    txHeight: sa.heights[net.id] ?? "",
+    rxHeight: sb.heights[net.id] ?? "",
     txHeightUnit: plan.heightUnit,
     rxHeightUnit: plan.heightUnit,
   });
@@ -181,7 +184,11 @@ export function linkToPlan(plan: Plan, netId: string, a: string, b: string, sett
     if (!site) return;
     if (pin) Object.assign(site, { lat: pin.lat, lon: pin.lon });
     if (typeof name === "string" && name !== `Site ${next.sites.indexOf(site) + 1}`) site.name = name.slice(0, 40);
-    if (typeof height === "string") site.height = convertHeight(height, String(unit ?? next.heightUnit), next.heightUnit);
+    if (typeof height === "string") {
+      const h = convertHeight(height, String(unit ?? next.heightUnit), next.heightUnit);
+      if (h) site.heights[netId] = h;
+      else delete site.heights[netId];
+    }
   };
   end(a, pins.tx, s.txName, s.txHeight, s.txHeightUnit);
   end(b, pins.rx, s.rxName, s.rxHeight, s.rxHeightUnit);

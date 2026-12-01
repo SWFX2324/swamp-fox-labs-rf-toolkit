@@ -3,12 +3,13 @@ import { type Plan, newNet } from "./plan";
 import { linkToPlan, meshToPlan, netToLink, netToMesh } from "./planTools";
 
 function plan(): Plan {
-  const site = (id: string, lat: number, height = "20") => ({ id, name: id === "c" ? "" : id.toUpperCase(), lat, lon: -80, height, batteryAh: "", batteryV: "", antennas: {} });
+  const site = (id: string, lat: number, height = "20") => ({ id, name: id === "c" ? "" : id.toUpperCase(), lat, lon: -80, heights: (height ? { d1: height, v1: height } : {}) as Record<string, string>, batteries: "", antennas: {} });
   return {
     name: "P",
     heightUnit: "ft",
     talk: "10",
-    usable: "80",
+    health: "80",
+    batteryAh: "15",
     sites: [site("a", 33), site("b", 33.05), site("c", 33.1, "")],
     nets: [
       { ...newNet("data", 1), id: "d1", freq: "915", width: "1000", power: "1", gain: "3", sens: "-100", preset: "p1", members: ["a", "b", "c"] },
@@ -37,7 +38,7 @@ describe("plan nets in tools", () => {
     const net = next.nets[0];
     expect(net.freq).toBe("2400");
     expect(net.power).toBe("0.5");
-    expect(next.sites[0]).toMatchObject({ lat: 33.2, height: "32.81" });
+    expect(next.sites[0]).toMatchObject({ lat: 33.2, heights: { d1: "32.81", v1: "20" } });
     expect(net.members.length).toBe(3);
     expect(net.members).not.toContain("b");
     expect(next.sites.find((s) => s.id === net.members[2])!.name).toBe("New");

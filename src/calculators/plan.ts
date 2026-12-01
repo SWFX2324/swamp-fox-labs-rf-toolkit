@@ -1,4 +1,4 @@
-// The Plan page: build the nets, and the sites they use, in one place. Each
+// The Net Planner page: build the nets, and the sites they use, in one place. Each
 // net is a group of stations on one frequency; stations are sites, which
 // other nets can share. One map shows every site and the paths each net
 // needs; the health card judges each net with the Mesh Planner's link math
@@ -33,13 +33,13 @@ import { distanceBetweenM, samplePath } from "../lib/geo";
 import { sampleCount } from "../lib/profile";
 import { createPathStore, pathKey } from "../lib/pathStore";
 import { ladder } from "../lib/radioPresets";
-import { toMeters } from "../lib/units";
+import { fromMeters, toMeters } from "../lib/units";
 import { DEFAULT_VOICE_KBPS, type NetVerdict, SHORT_PATH_M, type Terrain, judgeNet, netRadio } from "../lib/planVerdict";
 import { escapeHtml } from "../lib/html";
 import { rfIcon } from "../ui/rfIcons";
 import { MODES, VOICE_QUALITIES } from "../lib/modes";
 import { CUT_ALLOWANCE, type ElementLength, cutLength, designs } from "../lib/antenna";
-import { RX_MIN_W, RX_SHARE, TX_EFFICIENCY, hoursText, siteSheet } from "../lib/siteSheet";
+import { BB2590_V, CHARGE_HOURS, GENERATOR_LIMIT, RX_MIN_W, RX_SHARE, SUPPLY_EFFICIENCY, TX_EFFICIENCY, generatorText, hoursText, siteSheet } from "../lib/siteSheet";
 import { formatFeetInches } from "../lib/units";
 import { cositeHits, radioLetter } from "../lib/intermod";
 import { printPreview } from "./printPreview";
@@ -47,7 +47,10 @@ import {
   MAX_MEMBERS,
   MAX_NETS,
   MAX_SITES,
+  NET_CHANNELS,
   NET_TYPES,
+  STATION_ROLES,
+  type NetChannel,
   type NetType,
   type Plan,
   type PlanNet,
@@ -60,7 +63,10 @@ import {
   newNet,
   newSite,
   planPaths,
+  removeMember,
+  roleOf,
   savePlan,
+  setRole,
   siteRadios,
 } from "../lib/plan";
 
@@ -97,9 +103,11 @@ const template = `
         <label>Antenna heights in
           <select name="heightUnit"><option value="ft">Feet</option><option value="m">Meters</option></select>
         </label>
-        <label>Talk time<span class="input-unit"><input name="talk" type="number" inputmode="decimal" step="any" min="0" max="100" /><span class="unit">%</span></span></label>
-        <label>Usable battery<span class="input-unit"><input name="usable" type="number" inputmode="decimal" step="any" min="0" max="100" /><span class="unit">%</span></span></label>
+        <label>BB-2590 rating<span class="input-unit"><input name="batteryAh" type="number" inputmode="decimal" step="any" min="0" placeholder="15" /><span class="unit">Ah</span></span></label>
+        <label>TX duty cycle<span class="input-unit"><input name="talk" type="number" inputmode="decimal" step="any" min="0" max="100" /><span class="unit">%</span></span></label>
+        <label>Battery health<span class="input-unit"><input name="health" type="number" inputmode="decimal" step="any" min="0" max="100" /><span class="unit">%</span></span></label>
       </div>
+      <p class="note">BB-2590 rating is in 12 V mode (two sections in parallel). Makers list 15 to 16.4 Ah.</p>
       <div class="plan-reset"><button type="button" class="secondary" data-action="clearPlan">Start a new plan</button></div>`)}
     ${pane("nets", "radio", "Nets", `
       <div class="net-list" data-out="nets"></div>
@@ -107,8 +115,7 @@ const template = `
         <select data-out="newType" aria-label="Type of net to add">${NET_TYPES.map((t) => `<option value="${t.id}">${t.name}</option>`).join("")}</select>
         <button type="button" class="secondary" data-action="addNet">Add net</button>
       </div>`)}
-    ${pane("sites", "pin", "Sites", `<div class="site-list" data-out="sites"></div>`)}
-    ${pane("sheets", "bolt", "Site sheets", `
+    ${pane("sites", "pin", "Sites", `
       <div class="site-sheets" data-out="sheets"></div>
       <div class="sheet-actions"><button type="button" class="secondary" data-action="printSheets">${rfIcon("download")}Print site sheets</button></div>`)}
     ${pane("share", "share", "Share", `
@@ -147,7 +154,7 @@ const template = `
 
 export const planCalculator: Calculator = {
   id: "plan",
-  title: "Plan",
+  title: "Net Planner",
   // Builds the page from the saved plan; every change saves and redraws.
   render() {
     const form = document.createElement("form");
@@ -201,10 +208,18 @@ export const planCalculator: Calculator = {
       return rf > 0 ? { tx: String(Math.round((rf / TX_EFFICIENCY) * 10) / 10), rx: String(Math.round(Math.max(RX_MIN_W, rf * RX_SHARE) * 10) / 10) } : { tx: "", rx: "" };
     };
 
+    // A role's select for one station: C, AC, X or none.
+    const roleSelect = (net: PlanNet, m: string) => {
+      const role = roleOf(net, m);
+      const options = [`<option value="" ${role ? "" : "selected"}>–</option>`, ...STATION_ROLES.map((r) => `<option value="${r.id}" ${r.id === role ? "selected" : ""} title="${r.name}">${r.id}</option>`)].join("");
+      return `<select class="role-select${role ? " has-role" : ""}" data-action="role" aria-label="Role for ${escapeHtml(siteName(m))}: Net Control (C), Assistant Net Control (AC) or Guard (X)" title="${role ? STATION_ROLES.find((r) => r.id === role)!.name : "No role"}">${options}</select>`;
+    };
+
     // One net's card: its settings and its stations.
     const netCard = (net: PlanNet, i: number) => {
+      const sat = net.channel === "satcom";
       const voice = net.type !== "data";
-      const data = net.type !== "voice";
+      const data = net.type !== "voice" && !sat;
       const control = controlOf(net);
       const others = plan.sites.filter((s) => !net.members.includes(s.id));
       const preset = data ? presets().find((p) => p.id === net.preset) : undefined;
@@ -212,32 +227,42 @@ export const planCalculator: Calculator = {
       const presetOptions = presets()
         .map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === net.preset ? "selected" : ""}>${escapeHtml(p.name)}</option>`)
         .join("");
+      const num = (f: string, label: string, unit: string, attrs = "") =>
+        `<label>${label}<span class="input-unit"><input data-f="${f}" type="number" inputmode="decimal" step="any" ${attrs} value="${escapeHtml((net as unknown as Record<string, string>)[f])}" /><span class="unit">${unit}</span></span></label>`;
+      const channel = NET_CHANNELS.find((c) => c.id === net.channel)!;
       return `
       <details class="net-item" data-net="${net.id}" ${net.id === activeNet ? "open" : ""}>
-        <summary><span class="net-swatch" style="background:${netColor(i)}"></span><span class="net-title">${escapeHtml(net.name || `Net ${i + 1}`)}</span><span class="net-meta">${NET_TYPES.find((t) => t.id === net.type)!.name} · ${net.members.length}</span>${rfIcon("chevronDown", "pane-chevron")}</summary>
+        <summary><span class="net-swatch" style="background:${netColor(i)}"></span><span class="net-title">${escapeHtml(net.name || `Net ${i + 1}`)}</span><span class="net-meta">${NET_TYPES.find((t) => t.id === net.type)!.name} · ${channel.short} · ${net.members.length}</span>${rfIcon("chevronDown", "pane-chevron")}</summary>
         <div class="net-body">
           <div class="fields">
             <label>Name<input data-f="name" type="text" maxlength="40" value="${escapeHtml(net.name)}" /></label>
             <label>Type<select data-f="type">${NET_TYPES.map((t) => `<option value="${t.id}" ${t.id === net.type ? "selected" : ""}>${t.name}</option>`).join("")}</select></label>
-            <label>Frequency<span class="input-unit"><input data-f="freq" type="number" inputmode="decimal" step="any" min="0" value="${escapeHtml(net.freq)}" /><span class="unit">MHz</span></span></label>
-            <label>Channel width<span class="input-unit"><input data-f="width" type="number" inputmode="decimal" step="any" min="0" value="${escapeHtml(net.width)}" /><span class="unit">kHz</span></span></label>
-            ${voice ? `<label>Mode<select data-f="mode">${VOICE_MODES.map((m) => `<option value="${m.id}" ${m.id === net.mode ? "selected" : ""}>${escapeHtml(m.name)}</option>`).join("")}</select></label>
+            <label class="wide">Mode<select data-f="channel">${NET_CHANNELS.map((c) => `<option value="${c.id}" ${c.id === net.channel ? "selected" : ""}>${c.name} (${c.short})</option>`).join("")}</select></label>
+            ${sat ? `${num("freq", "Transmit", "MHz", 'min="0"')}${num("rxFreq", "Receive", "MHz", 'min="0"')}` : num("freq", "Frequency", "MHz", 'min="0"')}
+            ${num("width", "Channel width", "kHz", 'min="0"')}
+            ${voice && net.channel === "sc" ? `<label>Modulation<select data-f="mode">${VOICE_MODES.filter((m) => m.id !== "hopping").map((m) => `<option value="${m.id}" ${m.id === net.mode ? "selected" : ""}>${escapeHtml(m.name)}</option>`).join("")}</select></label>
             <label>Voice quality<select data-f="voiceQuality">${VOICE_QUALITIES.filter((q) => q.id !== "threshold").map((q) => `<option value="${q.id}" ${q.id === net.voiceQuality ? "selected" : ""}>${q.name}</option>`).join("")}</select></label>` : ""}
             ${data ? `<label class="wide">Radio preset<select data-f="preset"><option value="">None</option>${presetOptions}</select></label>` : ""}
-            <label>Power<span class="input-unit"><input data-f="power" type="number" inputmode="decimal" step="any" min="0" value="${escapeHtml(net.power)}" /><span class="unit">W</span></span></label>
-            <label>Antenna gain<span class="input-unit"><input data-f="gain" type="number" inputmode="decimal" step="any" placeholder="${getSettings().antennaGainDbi}" value="${escapeHtml(net.gain)}" /><span class="unit">dBi</span></span></label>
-            ${hasLadder ? "" : `<label>Sensitivity<span class="input-unit"><input data-f="sens" type="number" inputmode="decimal" step="any" max="0" placeholder="−110" value="${escapeHtml(net.sens)}" /><span class="unit">dBm</span></span></label>`}
-            <label>Draw on transmit<span class="input-unit"><input data-f="txDraw" type="number" inputmode="decimal" step="any" min="0" placeholder="${drawHint(net).tx}" value="${escapeHtml(net.txDraw)}" /><span class="unit">W</span></span></label>
-            <label>Draw on receive<span class="input-unit"><input data-f="rxDraw" type="number" inputmode="decimal" step="any" min="0" placeholder="${drawHint(net).rx}" value="${escapeHtml(net.rxDraw)}" /><span class="unit">W</span></span></label>
-            ${net.type === "voicedata" ? `<label>Voice stream<span class="input-unit"><input data-f="voiceRate" type="number" inputmode="decimal" step="any" min="0" placeholder="${DEFAULT_VOICE_KBPS}" value="${escapeHtml(net.voiceRate)}" /><span class="unit">kbps</span></span></label>` : ""}
+            ${num("power", "Power", "W", 'min="0"')}
+            ${sat ? "" : num("gain", "Antenna gain", "dBi", `placeholder="${getSettings().antennaGainDbi}"`)}
+            ${hasLadder || sat ? "" : num("sens", "Sensitivity", "dBm", 'max="0" placeholder="−110"')}
+            ${net.type === "voicedata" && !sat ? num("voiceRate", "Voice stream", "kbps", `min="0" placeholder="${DEFAULT_VOICE_KBPS}"`) : ""}
           </div>
-          <h4 class="net-sub">Stations${net.type === "voice" ? " <span>· net control marked</span>" : ""}</h4>
+          <details class="net-more"><summary>Radio power draw</summary>
+            <div class="fields">
+              ${num("txDraw", "Draw on transmit", "W", `min="0" placeholder="${drawHint(net).tx}"`)}
+              ${num("rxDraw", "Draw on receive", "W", `min="0" placeholder="${drawHint(net).rx}"`)}
+            </div>
+            <p class="note">Blank uses an estimate from the power that leans high, so battery runtime errs short.</p>
+          </details>
+          <h4 class="net-sub">Stations <span>· C net control, AC assistant, X guard</span></h4>
           <ul class="member-list">${net.members
             .map(
               (m) => `<li data-member="${m}">
-                ${net.type === "voice" ? `<button type="button" class="nc-btn" data-action="control" aria-pressed="${m === control}" title="Make net control">NC</button>` : `<span class="member-num">${siteNumber(m)}</span>`}
+                ${roleSelect(net, m)}
+                <span class="member-num">${siteNumber(m)}</span>
                 <span class="member-name">${escapeHtml(siteName(m))}</span>
-                ${net.type === "voice" && m !== control ? `<button type="button" class="secondary icon-btn" data-action="openLink" title="Open this path to net control in Link Analysis" aria-label="Open ${escapeHtml(siteName(m))} to net control in Link Analysis">${rfIcon("link")}</button>` : ""}
+                ${net.type === "voice" && !sat && m !== control ? `<button type="button" class="secondary icon-btn" data-action="openLink" title="Open this path to net control in Link Analysis" aria-label="Open ${escapeHtml(siteName(m))} to net control in Link Analysis">${rfIcon("link")}</button>` : ""}
                 <button type="button" class="secondary icon-btn" data-action="removeMember" aria-label="Take ${escapeHtml(siteName(m))} off this net">${rfIcon("close")}</button>
               </li>`,
             )
@@ -247,7 +272,7 @@ export const planCalculator: Calculator = {
             ${others.length && net.members.length < MAX_MEMBERS ? `<select data-action="addExisting" aria-label="Add an existing site"><option value="">Add a site…</option>${others.map((s) => `<option value="${s.id}">${escapeHtml(siteName(s.id))}</option>`).join("")}</select>` : ""}
           </div>
           <div class="net-actions">
-            ${net.type !== "voice" ? `<button type="button" class="secondary" data-action="openMesh" ${net.members.length < 2 ? "disabled" : ""}>Open in Mesh Planner</button>` : ""}
+            ${net.type !== "voice" && !sat ? `<button type="button" class="secondary" data-action="openMesh" ${net.members.length < 2 ? "disabled" : ""}>Open in Mesh Planner</button>` : ""}
             <button type="button" class="secondary danger-link" data-action="deleteNet">Delete net</button>
           </div>
         </div>
@@ -265,35 +290,6 @@ export const planCalculator: Calculator = {
         twoTap(b, "Tap again to delete this net", () => {
           plan.nets = plan.nets.filter((n) => n.id !== id);
           if (activeNet === id) activeNet = plan.nets[0]?.id ?? "";
-          changed(true);
-        });
-      }
-    };
-
-    // ---- Sites pane ----
-    const renderSites = () => {
-      out("sites").innerHTML = plan.sites.length
-        ? plan.sites
-            .map((s, i) => {
-              const nets = plan.nets.filter((n) => n.members.includes(s.id)).length;
-              return `<div class="site-row" data-site="${s.id}">
-                <span class="member-num">${i + 1}</span>
-                <input data-sf="name" type="text" maxlength="40" placeholder="Site ${i + 1}" aria-label="Site ${i + 1} name" value="${escapeHtml(s.name)}" />
-                <span class="input-unit site-height"><input data-sf="height" type="number" inputmode="decimal" step="any" min="0" placeholder="Antenna height" aria-label="Site ${i + 1} antenna height" value="${escapeHtml(s.height)}" /><span class="unit">${plan.heightUnit}</span></span>
-                <span class="site-nets">${nets} ${nets === 1 ? "net" : "nets"}</span>
-                <button type="button" class="secondary icon-btn" data-action="deleteSite" aria-label="Delete site ${i + 1}">${rfIcon("close")}</button>
-              </div>`;
-            })
-            .join("")
-        : '<p class="note">Sites appear here as you add stations to nets.</p>';
-      for (const b of out("sites").querySelectorAll<HTMLButtonElement>('[data-action="deleteSite"]')) {
-        const id = b.closest<HTMLElement>("[data-site]")!.dataset.site!;
-        twoTap(b, "Tap again to delete this site", () => {
-          plan.sites = plan.sites.filter((s) => s.id !== id);
-          for (const n of plan.nets) {
-            n.members = n.members.filter((m) => m !== id);
-            if (n.control === id) n.control = "";
-          }
           changed(true);
         });
       }
@@ -402,9 +398,9 @@ export const planCalculator: Calculator = {
     // ---- Health ----
     let healthRun = 0;
 
-    // Antenna height at a site in meters; blank uses the Settings default.
-    const heightM = (s: PlanSite) => {
-      const h = Number.parseFloat(s.height);
+    // A net's antenna height at a site in meters; blank uses the Settings default.
+    const heightM = (s: PlanSite, netId: string) => {
+      const h = Number.parseFloat(s.heights[netId] ?? "");
       return h >= 0 ? toMeters(h, plan.heightUnit) : getSettings().defaultHeightM;
     };
 
@@ -485,126 +481,207 @@ export const planCalculator: Calculator = {
         plan.nets.map((n) => [n.id, judgeNet(n, netRadio(n, presets().find((p) => p.id === n.preset), defaults), world, siteName)]),
       );
     };
-    // Redraws the health card: each net's gaps, each site's co-site results, and offline terrain.
+    // Redraws the health card: a line per net, then co-site and offline terrain in a line each. Details open on a tap.
     const renderHealth = async () => {
       const run = ++healthRun;
-      const row = (status: "ok" | "warn" | "bad" | "none", label: string, text: string) =>
-        `<li class="ready-row ${status}"><span class="ready-mark ${status}">${status === "ok" ? rfIcon("check") : status === "bad" ? rfIcon("close") : status === "warn" ? "!" : "–"}</span><span class="ready-text"><b>${escapeHtml(label)}</b> ${text}</span></li>`;
       if (!plan.nets.length) {
         out("health").innerHTML = '<p class="note">Add a net to start. Its stations become sites on the map.</p>';
         return;
       }
       judgeAll();
       drawMap();
-      const PILL = { good: ["s-good", "Good"], marginal: ["s-marginal", "Marginal"], fail: ["s-fail", "Won't work"], unchecked: ["", "Checking"], incomplete: ["", "Not set up"] } as const;
-      const MARK = { good: "ok", marginal: "warn", fail: "bad", unchecked: "none", incomplete: "warn" } as const;
+      type Pill = readonly [cls: string, word: string];
+      // One row: a title and its pill, a short line under it when it needs a look, and more on a tap.
+      const row = (lead: string, title: string, pill: Pill, note: string, more: string) => {
+        const head = `<span class="hl-title">${lead}<b>${escapeHtml(title)}</b></span><span class="pill ${pill[0]}">${pill[1]}</span>`;
+        const tail = note ? `<span class="hl-note">${note}</span>` : "";
+        return more
+          ? `<li><details class="hl-row"><summary>${head}${rfIcon("chevronDown", "hl-chevron")}${tail}</summary><div class="hl-more">${more}</div></details></li>`
+          : `<li><div class="hl-row">${head}<span></span>${tail}</div></li>`;
+      };
+      const PILL: Record<NetVerdict["status"], Pill> = { good: ["s-good", "Good"], marginal: ["s-marginal", "Marginal"], fail: ["s-fail", "Won't work"], unchecked: ["", "Checking"], incomplete: ["", "Not set up"] };
+      let good = 0;
+      let judged = 0;
       const nets = plan.nets.map((n, i) => {
         const v = verdicts.get(n.id)!;
-        const [cls, word] = PILL[v.status];
-        const detail = v.lines.length ? `<ul class="plan-lines">${v.lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>` : "";
-        return row(MARK[v.status], n.name || `Net ${i + 1}`, `<span class="pill ${cls}">${word}</span> ${escapeHtml(v.headline)}${detail}`);
+        if (v.status === "good") good++;
+        if (n.channel !== "satcom") judged++;
+        const pill: Pill = n.channel === "satcom" && v.status === "unchecked" ? ["", "Not checked"] : PILL[v.status];
+        const ok = v.status === "good";
+        const more = [...(ok ? [v.headline] : []), ...v.lines].map((l) => `<p>${escapeHtml(l)}</p>`).join("");
+        return row(`<span class="net-swatch" style="background:${netColor(i)}"></span>`, n.name || `Net ${i + 1}`, pill, ok ? "" : escapeHtml(v.headline), more);
       });
-      const cosite = plan.sites
-        .map((s) => {
-          const radios = siteRadios(plan, s.id).filter((r) => r.radio.txMHz > 0 && r.radio.widthKHz > 0);
-          if (radios.length < 2) return "";
-          const hits = cositeHits(radios.map((r) => r.radio));
-          const name = siteName(s.id);
-          if (!hits.length) return row("ok", name, `${radios.length} radios, no co-site problems.`);
-          const likely = hits.filter((h) => h.level === "likely").length;
-          const letter = (i: number) => `${radioLetter(i)} (${escapeHtml(radios[i].net.name)})`;
-          const list = hits
-            .map((h) => `<li>${h.level === "likely" ? "Likely" : "Check"}: ${letter(h.victim)} receive ${mhz(radios[h.victim].radio.rxMHz)}: ${kindWords(h)}${h.kind === "spacing" ? ` (${letter(h.sources[0])})` : `, ${h.formula} = ${mhz(h.productMHz)} MHz, ${offWords(h)}`}</li>`)
-            .join("");
-          return row("warn", name, `${likely ? `${likely} likely` : ""}${likely && hits.length - likely ? ", " : ""}${hits.length - likely ? `${hits.length - likely} to check` : ""}.<ul class="plan-hits">${list}</ul>`);
-        })
-        .filter(Boolean);
+
+      // Co-site: one line for the plan, each site's findings on a tap.
+      let checked = 0;
+      const sitesWithHits = plan.sites.flatMap((s) => {
+        const radios = siteRadios(plan, s.id).filter((r) => r.radio.txMHz > 0 && r.radio.widthKHz > 0);
+        if (radios.length < 2) return [];
+        checked++;
+        const hits = cositeHits(radios.map((r) => r.radio));
+        if (!hits.length) return [];
+        const letter = (i: number) => `${radioLetter(i)} (${escapeHtml(radios[i].net.name)})`;
+        const list = hits
+          .map((h) => `<li>${h.level === "likely" ? "Likely" : "Check"}: ${letter(h.victim)} receive ${mhz(radios[h.victim].radio.rxMHz)}: ${kindWords(h)}${h.kind === "spacing" ? ` (${letter(h.sources[0])})` : `, ${h.formula} = ${mhz(h.productMHz)} MHz, ${offWords(h)}`}</li>`)
+          .join("");
+        return [{ name: siteName(s.id), likely: hits.some((h) => h.level === "likely"), html: `<p><b>${escapeHtml(siteName(s.id))}</b></p><ul class="plan-hits">${list}</ul>` }];
+      });
+      const likely = sitesWithHits.filter((x) => x.likely);
+      const cosite = !checked
+        ? row("", "Co-site", ["", "Nothing yet"], "", "")
+        : !sitesWithHits.length
+          ? row("", "Co-site", ["s-good", "Clear"], "", "")
+          : row(
+              "",
+              "Co-site",
+              likely.length ? ["s-fail", "Problems"] : ["s-marginal", "Check"],
+              escapeHtml(`${likely.length ? "Likely problems" : "Worth a check"} at ${(likely.length ? likely : sitesWithHits).map((x) => x.name).join(", ")}.`),
+              sitesWithHits.map((x) => x.html).join(""),
+            );
+
       const paths = planPaths(plan);
       out("health").innerHTML = `
-        <h3 class="health-head">Nets</h3><ul class="ready-list">${nets.join("")}</ul>
-        <h3 class="health-head">Co-site</h3><ul class="ready-list">${cosite.length ? cosite.join("") : row("none", "", "No site has two radios yet.")}</ul>
-        <h3 class="health-head">Offline</h3><ul class="ready-list" data-out="offline">${row("none", "Terrain", paths.length ? "Checking…" : "No paths yet.")}</ul>
-        <p class="note health-next">Uses the fade margin, cable loss, model and environment from Settings.</p>`;
+        <p class="hl-sum"><b>${good} of ${judged}</b> ${judged === 1 ? "net" : "nets"} good${judged < plan.nets.length ? ` <span>· ${plan.nets.length - judged} through the satellite, not checked</span>` : ""}</p>
+        <ul class="hl-list">${nets.join("")}</ul>
+        <ul class="hl-list hl-extra">${cosite}</ul>
+        <ul class="hl-list hl-extra" data-out="offline">${row("", "Offline terrain", ["", paths.length ? "Checking" : "No paths"], "", "")}</ul>`;
       if (!paths.length) return;
       const short = await pathsMissingTerrain(paths);
       if (run !== healthRun) return;
       out("offline").innerHTML = short
-        ? row("warn", "Terrain", `Missing for ${short} of ${paths.length} ${paths.length === 1 ? "path" : "paths"}. <a href="#ready">Ready check</a>`)
-        : row("ok", "Terrain", paths.length === 1 ? "Saved for the plan's path." : `Saved for all ${paths.length} paths.`);
+        ? row("", "Offline terrain", ["s-marginal", "Missing"], `Missing for ${short} of ${paths.length} ${paths.length === 1 ? "path" : "paths"}. <a href="#ready">Ready check</a>`, "")
+        : row("", "Offline terrain", ["s-good", "Saved"], "", "");
     };
 
-    // ---- Site sheets ----
+    // ---- Sites: each site's name, batteries, and each net's antenna; runtime and generator worked out ----
     const lengthText = (m: number) => (plan.heightUnit === "m" ? `${m < 1 ? `${Math.round(m * 1000)} mm` : `${m.toFixed(2)} m`}` : formatFeetInches(m));
     const partName = (e: ElementLength) => `${e.name}${e.count > 1 ? ` ×${e.count}` : ""}`;
     const watts = (w: number) => `${w < 10 ? w.toFixed(1) : Math.round(w)} W`;
-    // A site's runtime in a few words, for its summary line.
-    const runtimeShort = (id: string) => {
+    const defaultHeight = () => String(Math.round(fromMeters(getSettings().defaultHeightM, plan.heightUnit) * 10) / 10);
+    const roleName = (net: PlanNet, id: string) => {
+      const r = roleOf(net, id);
+      return r ? STATION_ROLES.find((x) => x.id === r)!.name : "";
+    };
+    const channelShort = (c: NetChannel) => NET_CHANNELS.find((x) => x.id === c)!.short;
+    // A site's runtime and generator in a few words, for its summary line.
+    const siteShort = (id: string) => {
       const sh = siteSheet(plan, id);
       if (!sh.radios.length) return "No nets";
-      return sh.hours !== undefined ? hoursText(sh.hours) : sh.usableWh === undefined ? "No battery" : "No draw";
+      const run = sh.hours !== undefined ? hoursText(sh.hours) : sh.batteries ? "No draw" : "No batteries";
+      return sh.generator ? `${run} · ${generatorText(sh.generator)}` : run;
     };
-    // The parts of a site's card worked out from the plan: radios, antennas and totals.
-    const sheetCalc = (id: string) => {
+    // A radio's draw, for its line.
+    const drawText = (r: ReturnType<typeof siteSheet>["radios"][number]) => (r.avgW !== undefined ? `${watts(r.avgW)} average${r.estimated ? ", estimated" : ""}` : "no power set");
+    // A radio's antenna cut list.
+    const cutsHtml = (r: ReturnType<typeof siteSheet>["radios"][number]) =>
+      r.antenna
+        ? `<ul class="sheet-cuts">${r.antenna.lengths
+            .map((e) => `<li><span>${escapeHtml(partName(e))}</span><b>${e.sum ? lengthText(e.lengthM) : e.tuned ? `cut ${lengthText(cutLength(e))}` : lengthText(e.lengthM)}</b>${e.tuned && !e.sum ? `<em>final ${lengthText(e.lengthM)}</em>` : ""}</li>`)
+            .join("")}</ul>`
+        : "";
+    // A site's runtime and generator lines.
+    const totalsHtml = (id: string) => {
       const sh = siteSheet(plan, id);
-      const site = siteById(id)!;
-      if (!sh.radios.length) return `<p class="note">This site isn't on any net yet.</p>`;
+      if (!sh.radios.length) return "";
+      const n = sh.batteries;
+      const bb = `${n} BB-2590${n === 1 ? "" : "s"}`;
+      const run = sh.hours !== undefined
+        ? `<b>${hoursText(sh.hours)}</b> on ${bb}: ${watts(sh.totalW)} average at ${Number.parseFloat(plan.talk) || 0}% TX, ${Number.parseFloat(plan.health) || 0}% battery health.`
+        : n
+          ? "Set the nets' power to see how long the batteries last."
+          : `${watts(sh.totalW)} average. Enter how many BB-2590s to see how long they last.`;
+      const g = sh.generator;
+      const gen = g
+        ? `<b>Generator: ${generatorText(g)}</b> for ${watts(g.loadW)}: every radio transmitting at once${g.chargeW ? ` and recharging ${bb} in about ${CHARGE_HOURS} h` : ""}, under ${Math.round(GENERATOR_LIMIT * 100)}% load.`
+        : "";
+      const unknown = sh.unknown ? ` ${sh.unknown} ${sh.unknown === 1 ? "radio has" : "radios have"} no power set and ${sh.unknown === 1 ? "isn't" : "aren't"} counted.` : "";
+      return `<p class="sheet-total">${run}${unknown}</p>${gen ? `<p class="sheet-total">${gen}</p>` : ""}`;
+    };
+    // One site's card.
+    const siteCard = (s: PlanSite, i: number) => {
+      const sh = siteSheet(plan, s.id);
       const radios = sh.radios
         .map((r) => {
-          const i = plan.nets.indexOf(r.net);
-          const options = designs.map((d) => `<option value="${d.id}" ${site.antennas[r.net.id] === d.id ? "selected" : ""}>${escapeHtml(d.name)}</option>`).join("");
-          const cuts = r.antenna
-            ? `<ul class="sheet-cuts">${r.antenna.lengths
-                .map((e) => `<li><span>${escapeHtml(partName(e))}</span><b>${e.sum ? lengthText(e.lengthM) : e.tuned ? `cut ${lengthText(cutLength(e))}` : lengthText(e.lengthM)}</b>${e.tuned && !e.sum ? `<em>final ${lengthText(e.lengthM)}</em>` : ""}</li>`)
-                .join("")}</ul>`
-            : "";
+          const ni = plan.nets.indexOf(r.net);
+          const role = roleOf(r.net, s.id);
+          const options = designs.map((d) => `<option value="${d.id}" ${s.antennas[r.net.id] === d.id ? "selected" : ""}>${escapeHtml(d.name)}</option>`).join("");
           return `<div class="sheet-radio" data-net="${r.net.id}">
-            <div class="sheet-radio-head"><span class="net-swatch" style="background:${netColor(i)}"></span><b>${escapeHtml(r.net.name || `Net ${i + 1}`)}</b><span>${escapeHtml(r.net.freq || "?")} MHz · ${r.avgW !== undefined ? `${watts(r.avgW)} average${r.estimated ? ", estimated" : ""}` : "no power set"}</span></div>
-            <label class="sheet-antenna">Antenna<select data-sa="antenna"><option value="">None picked</option>${options}</select></label>
-            ${cuts}
+            <div class="sheet-radio-head"><span class="net-swatch" style="background:${netColor(ni)}"></span><b>${escapeHtml(r.net.name || `Net ${ni + 1}`)}</b>${role ? `<span class="role-badge" title="${roleName(r.net, s.id)}">${role}</span>` : ""}<span>${escapeHtml(r.net.freq || "?")} MHz · ${channelShort(r.net.channel)} · <span data-draw>${drawText(r)}</span></span></div>
+            <div class="fields sheet-fields">
+              <label>Antenna height<span class="input-unit"><input data-sh="height" type="number" inputmode="decimal" step="any" min="0" placeholder="${defaultHeight()}" value="${escapeHtml(s.heights[r.net.id] ?? "")}" /><span class="unit" data-hu>${plan.heightUnit}</span></span></label>
+              <label>Antenna<select data-sa="antenna"><option value="">None picked</option>${options}</select></label>
+            </div>
+            <div data-cuts>${cutsHtml(r)}</div>
           </div>`;
         })
         .join("");
-      const talk = Number.parseFloat(plan.talk) || 0;
-      const total = sh.hours !== undefined
-        ? `<b>${hoursText(sh.hours)}</b> on this battery: ${watts(sh.totalW)} average, talking ${talk}% of the time, ${plan.usable || 80}% of the battery usable.`
-        : sh.usableWh === undefined
-          ? `${watts(sh.totalW)} average. Enter the battery to see how long it lasts.`
-          : "Set the nets' power to see how long the battery lasts.";
-      return `${radios}<p class="sheet-total">${total}${sh.unknown ? ` ${sh.unknown} ${sh.unknown === 1 ? "radio has" : "radios have"} no power set and ${sh.unknown === 1 ? "isn't" : "aren't"} counted.` : ""}</p>`;
+      return `<details class="net-item site-sheet" data-sheet="${s.id}">
+        <summary><span class="member-num">${i + 1}</span><span class="net-title" data-sheet-out="name">${escapeHtml(siteName(s.id))}</span><span class="net-meta" data-sheet-out="short">${escapeHtml(siteShort(s.id))}</span>${rfIcon("chevronDown", "pane-chevron")}</summary>
+        <div class="net-body">
+          <div class="fields">
+            <label>Name<input data-sf="name" type="text" maxlength="40" placeholder="Site ${i + 1}" value="${escapeHtml(s.name)}" /></label>
+            <label>BB-2590s<input data-sb="batteries" type="number" inputmode="numeric" step="1" min="0" placeholder="0" value="${escapeHtml(s.batteries)}" /></label>
+          </div>
+          ${radios || `<p class="note">This site isn't on any net yet.</p>`}
+          <div data-sheet-out="totals">${totalsHtml(s.id)}</div>
+          <div class="net-actions"><button type="button" class="secondary danger-link" data-action="deleteSite">Delete site</button></div>
+        </div>
+      </details>`;
     };
-    // Redraws every site's card.
+    // Redraws every site's card, keeping open the ones that were.
     const renderSheets = () => {
-      out("sheets").innerHTML = plan.sites.length
-        ? plan.sites
-            .map((s, i) => `<details class="net-item site-sheet" data-sheet="${s.id}">
-              <summary><span class="member-num">${i + 1}</span><span class="net-title">${escapeHtml(siteName(s.id))}</span><span class="net-meta" data-sheet-out="short">${escapeHtml(runtimeShort(s.id))}</span>${rfIcon("chevronDown", "pane-chevron")}</summary>
-              <div class="net-body">
-                <div class="fields">
-                  <label>Battery<span class="input-unit"><input data-sb="batteryAh" type="number" inputmode="decimal" step="any" min="0" value="${escapeHtml(s.batteryAh)}" /><span class="unit">Ah</span></span></label>
-                  <label>Battery voltage<span class="input-unit"><input data-sb="batteryV" type="number" inputmode="decimal" step="any" min="0" placeholder="12" value="${escapeHtml(s.batteryV)}" /><span class="unit">V</span></span></label>
-                </div>
-                <div data-sheet-out="calc">${sheetCalc(s.id)}</div>
-              </div>
-            </details>`)
-            .join("")
-        : '<p class="note">Sites appear here as you add stations to nets.</p>';
+      const open = new Set([...out("sheets").querySelectorAll<HTMLDetailsElement>("details[data-sheet]")].filter((d) => d.open).map((d) => d.dataset.sheet));
+      out("sheets").innerHTML = plan.sites.length ? plan.sites.map(siteCard).join("") : '<p class="note">Sites appear here as you add stations to nets.</p>';
+      for (const d of out("sheets").querySelectorAll<HTMLDetailsElement>("details[data-sheet]")) if (open.has(d.dataset.sheet)) d.open = true;
+      for (const b of out("sheets").querySelectorAll<HTMLButtonElement>('[data-action="deleteSite"]')) {
+        const id = b.closest<HTMLElement>("[data-sheet]")!.dataset.sheet!;
+        twoTap(b, "Tap again to delete this site", () => {
+          plan.sites = plan.sites.filter((s) => s.id !== id);
+          for (const n of plan.nets) removeMember(n, id);
+          changed(true);
+        });
+      }
     };
     // Refreshes the worked-out parts of every card, leaving the fields being typed in alone.
     const refreshSheets = () => {
       for (const card of out("sheets").querySelectorAll<HTMLElement>("[data-sheet]")) {
         const id = card.dataset.sheet!;
         if (!siteById(id)) continue;
-        card.querySelector('[data-sheet-out="short"]')!.textContent = runtimeShort(id);
-        card.querySelector('[data-sheet-out="calc"]')!.innerHTML = sheetCalc(id);
+        const sh = siteSheet(plan, id);
+        card.querySelector('[data-sheet-out="name"]')!.textContent = siteName(id);
+        card.querySelector('[data-sheet-out="short"]')!.textContent = siteShort(id);
+        card.querySelector('[data-sheet-out="totals"]')!.innerHTML = totalsHtml(id);
+        for (const r of sh.radios) {
+          const el = card.querySelector<HTMLElement>(`[data-net="${r.net.id}"]`);
+          if (!el) continue;
+          el.querySelector("[data-draw]")!.textContent = drawText(r);
+          el.querySelector("[data-cuts]")!.innerHTML = cutsHtml(r);
+        }
       }
     };
     out("sheets").addEventListener("input", (e) => {
       const el = e.target as HTMLInputElement | HTMLSelectElement;
       const site = siteById(el.closest<HTMLElement>("[data-sheet]")?.dataset.sheet ?? "");
       if (!site) return;
-      if (el.dataset.sb === "batteryAh" || el.dataset.sb === "batteryV") site[el.dataset.sb] = el.value.slice(0, 12);
-      else if (el.dataset.sa === "antenna") {
-        const net = el.closest<HTMLElement>("[data-net]")!.dataset.net!;
+      const net = el.closest<HTMLElement>("[data-net]")?.dataset.net;
+      if (el.dataset.sf === "name") {
+        site.name = el.value.slice(0, 40);
+        save();
+        refreshSheets();
+        renderNets();
+        drawMap();
+        void renderHealth();
+        return;
+      }
+      if (el.dataset.sb === "batteries") site.batteries = el.value.slice(0, 4);
+      else if (el.dataset.sh === "height" && net) {
+        if (el.value) site.heights[net] = el.value.slice(0, 12);
+        else delete site.heights[net];
+        save();
+        refreshSheets();
+        void renderHealth();
+        return;
+      } else if (el.dataset.sa === "antenna" && net) {
         if (el.value) site.antennas[net] = el.value;
         else delete site.antennas[net];
       } else return;
@@ -613,7 +690,7 @@ export const planCalculator: Calculator = {
     });
     for (const type of ["input", "change"]) out("sheets").addEventListener(type, (e) => e.stopPropagation());
 
-    // Print: one page per site, with its radios, battery and antenna cuts, shown in a print preview first.
+    // Print: one page per site, with its batteries, generator, and each net's antenna, shown in a print preview first.
     form.querySelector('[data-action="printSheets"]')!.addEventListener("click", () => {
       if (!plan.sites.length) return;
       const page = document.createElement("div");
@@ -621,23 +698,31 @@ export const planCalculator: Calculator = {
         .map((s) => {
           const sh = siteSheet(plan, s.id);
           const radios = sh.radios
-            .map((r, i) => {
+            .map((r) => {
+              const net = r.net;
+              const ni = plan.nets.indexOf(net);
               const cuts = r.antenna
                 ? `<table class="print-table"><tr><th>${escapeHtml(r.antenna.design.name)}</th><th>Final</th><th>Cut (${Math.round(CUT_ALLOWANCE * 100)}% long)</th></tr>${r.antenna.lengths
                     .map((e) => `<tr><td>${escapeHtml(partName(e))}</td><td>${lengthText(e.lengthM)}</td><td>${e.sum ? "" : e.tuned ? lengthText(cutLength(e)) : "Exact"}</td></tr>`)
                     .join("")}</table><p>Feed: ${escapeHtml(r.antenna.design.feed)}</p>`
                 : "<p>No antenna picked.</p>";
-              const net = r.net;
-              const control = net.type === "voice" && controlOf(net) === s.id ? " · net control" : "";
-              return `<h2>${escapeHtml(net.name || `Net ${i + 1}`)}: ${escapeHtml(net.freq || "?")} MHz${control}</h2>
-                <p>${NET_TYPES.find((t) => t.id === net.type)!.name} · ${escapeHtml(net.power || "?")} W${r.avgW !== undefined ? ` · ${watts(r.avgW)} average draw${r.estimated ? " (estimated)" : ""}` : ""}</p>${cuts}`;
+              const role = roleOf(net, s.id);
+              const freq = net.channel === "satcom" ? `TX ${escapeHtml(net.freq || "?")} / RX ${escapeHtml(net.rxFreq || "?")} MHz` : `${escapeHtml(net.freq || "?")} MHz`;
+              const h = s.heights[net.id] || defaultHeight();
+              return `<h2>${escapeHtml(net.name || `Net ${ni + 1}`)}: ${freq}${role ? ` · ${role} (${roleName(net, s.id)})` : ""}</h2>
+                <p>${NET_TYPES.find((t) => t.id === net.type)!.name} · ${channelShort(net.channel)} · ${escapeHtml(net.power || "?")} W · antenna ${escapeHtml(h)} ${plan.heightUnit} up${r.avgW !== undefined ? ` · ${watts(r.avgW)} average draw${r.estimated ? " (estimated)" : ""}` : ""}</p>${cuts}`;
             })
             .join("");
-          const battery = sh.hours !== undefined ? `${hoursText(sh.hours)} on ${escapeHtml(s.batteryAh)} Ah at ${escapeHtml(s.batteryV)} V (${watts(sh.totalW)} average, ${escapeHtml(plan.talk)}% talk, ${escapeHtml(plan.usable)}% usable)` : "No battery entered";
+          const n = sh.batteries;
+          const battery = sh.hours !== undefined
+            ? `${hoursText(sh.hours)} on ${n} BB-2590${n === 1 ? "" : "s"} (${watts(sh.totalW)} average, ${escapeHtml(plan.talk)}% TX, ${escapeHtml(plan.health)}% health, ${escapeHtml(plan.batteryAh)} Ah at ${BB2590_V} V each)`
+            : "No batteries entered";
+          const gen = sh.generator ? `${generatorText(sh.generator)} (${watts(sh.generator.loadW)} with every radio transmitting${sh.generator.chargeW ? " and batteries recharging" : ""}, power supplies at ${Math.round(SUPPLY_EFFICIENCY * 100)}%)` : "Set the nets' power";
           return `<section class="plan-print-site">
             <h1>${escapeHtml(siteName(s.id))}</h1>
-            <p>${escapeHtml(plan.name || "Plan")} · ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}${s.height ? ` · antenna ${escapeHtml(s.height)} ${plan.heightUnit} up` : ""}</p>
+            <p>${escapeHtml(plan.name || "Net plan")} · ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}</p>
             <p><b>Battery:</b> ${battery}</p>
+            <p><b>Generator:</b> ${gen}</p>
             ${radios || "<p>Not on any net.</p>"}
             <p class="print-foot">RF Toolkit</p>
           </section>`;
@@ -802,7 +887,6 @@ export const planCalculator: Calculator = {
       save();
       if (structure) {
         renderNets();
-        renderSites();
         renderSheets();
       } else refreshSheets();
       drawMap();
@@ -814,14 +898,17 @@ export const planCalculator: Calculator = {
     field("planName").value = plan.name;
     field("heightUnit").value = plan.heightUnit;
     field("talk").value = plan.talk;
-    field("usable").value = plan.usable;
+    field("health").value = plan.health;
+    field("batteryAh").value = plan.batteryAh;
     form.querySelector('[data-pane="plan"]')!.addEventListener("input", () => {
       plan.name = field("planName").value.slice(0, 40);
       plan.heightUnit = field("heightUnit").value === "m" ? "m" : "ft";
       plan.talk = field("talk").value.slice(0, 12);
-      plan.usable = field("usable").value.slice(0, 12);
+      plan.health = field("health").value.slice(0, 12);
+      plan.batteryAh = field("batteryAh").value.slice(0, 12);
       changed(false);
-      for (const u of out("sites").querySelectorAll(".site-height .unit")) u.textContent = plan.heightUnit;
+      for (const u of out("sheets").querySelectorAll("[data-hu]")) u.textContent = plan.heightUnit;
+      for (const i of out("sheets").querySelectorAll<HTMLInputElement>('[data-sh="height"]')) i.placeholder = defaultHeight();
     });
     twoTap(form.querySelector<HTMLButtonElement>('[data-action="clearPlan"]')!, "Tap again to clear the plan", () => {
       plan = emptyPlan(plan.heightUnit);
@@ -848,7 +935,16 @@ export const planCalculator: Calculator = {
       if (f === "type") {
         net.type = el.value as NetType;
         if (net.type === "data") net.mode = "data";
-        else if (net.mode === "data") net.mode = net.type === "voicedata" ? "digital" : "fm-narrow";
+        else if (net.channel === "hop") net.mode = "hopping";
+        else if (net.mode === "data" || net.mode === "hopping") net.mode = net.type === "voicedata" ? "digital" : "fm-narrow";
+        changed(true);
+        return;
+      }
+      if (f === "channel") {
+        net.channel = el.value as NetChannel;
+        // Hopping has no one channel to judge a modulation on; back on one channel, voice nets get FM again.
+        if (net.channel === "hop" && net.type !== "data") net.mode = "hopping";
+        else if (net.mode === "hopping") net.mode = net.type === "voicedata" ? "digital" : "fm-narrow";
         changed(true);
         return;
       }
@@ -892,12 +988,8 @@ export const planCalculator: Calculator = {
       const net = plan.nets.find((n) => n.id === (e.target as HTMLElement).closest<HTMLElement>("[data-net]")?.dataset.net);
       if (!b || !net) return;
       const member = b.closest<HTMLElement>("[data-member]")?.dataset.member;
-      if (b.dataset.action === "control" && member) {
-        net.control = member;
-        changed(true);
-      } else if (b.dataset.action === "removeMember" && member) {
-        net.members = net.members.filter((m) => m !== member);
-        if (net.control === member) net.control = "";
+      if (b.dataset.action === "removeMember" && member) {
+        removeMember(net, member);
         changed(true);
       } else if (b.dataset.action === "openLink" && member) {
         if (!openNetIn("link", net.id, controlOf(net)!, member)) hint("This browser wouldn't save, so the net can't open in Link Analysis.");
@@ -911,6 +1003,13 @@ export const planCalculator: Calculator = {
     });
     out("nets").addEventListener("change", (e) => {
       const sel = e.target as HTMLSelectElement;
+      if (sel.dataset.action === "role") {
+        const net = plan.nets.find((n) => n.id === sel.closest<HTMLElement>("[data-net]")?.dataset.net);
+        const member = sel.closest<HTMLElement>("[data-member]")?.dataset.member;
+        if (net && member) setRole(net, member, sel.value as "C" | "AC" | "X" | "");
+        changed(true);
+        return;
+      }
       if (sel.dataset.action !== "addExisting" || !sel.value) return;
       const net = plan.nets.find((n) => n.id === sel.closest<HTMLElement>("[data-net]")?.dataset.net);
       if (!net || net.members.includes(sel.value) || net.members.length >= MAX_MEMBERS) return;
@@ -920,21 +1019,7 @@ export const planCalculator: Calculator = {
     // These are plan edits, not tool settings: keep them from the page's own input handling.
     for (const type of ["input", "change"]) out("nets").parentElement!.addEventListener(type, (e) => e.stopPropagation());
 
-    // Site fields: typing saves and updates names elsewhere without rebuilding this list.
-    out("sites").addEventListener("input", (e) => {
-      const el = e.target as HTMLInputElement;
-      const site = siteById(el.closest<HTMLElement>("[data-site]")?.dataset.site ?? "");
-      if (!site || !el.dataset.sf) return;
-      if (el.dataset.sf === "name") site.name = el.value.slice(0, 40);
-      else site.height = el.value.slice(0, 12);
-      save();
-      renderNets();
-      drawMap();
-      void renderHealth();
-    });
-
     renderNets();
-    renderSites();
     renderSheets();
     void renderHealth();
     void loadTerrain();

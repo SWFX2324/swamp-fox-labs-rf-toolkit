@@ -94,8 +94,8 @@ export type Terrain = number[] | "pending" | "error";
 /** What the page knows about each site and path. */
 export interface PlanWorld {
   sites: PlanSite[];
-  /** Antenna height at a site, meters. */
-  heightM: (site: PlanSite) => number;
+  /** A net's antenna height at a site, meters. */
+  heightM: (site: PlanSite, netId: string) => number;
   /** Terrain from a to b. */
   terrain: (a: PlanSite, b: PlanSite) => Terrain;
   /** What surrounds a site; undefined while the land-cover map is still loading. */
@@ -130,14 +130,14 @@ export interface NetVerdict {
 }
 
 /** One path between two sites, judged conservatively. */
-export function judgePair(radio: NetRadio, a: PlanSite, b: PlanSite, w: PlanWorld): PairResult {
+export function judgePair(radio: NetRadio, a: PlanSite, b: PlanSite, w: PlanWorld, netId = ""): PairResult {
   const distanceM = Math.max(1, distanceBetweenM(a, b));
   const short = distanceM < SHORT_PATH_M;
   const t = short ? undefined : w.terrain(a, b);
   const envA = w.environment(a);
   const envB = w.environment(b);
   const mesh: MeshRadio = { ...radio, model: w.model, k: w.k };
-  const link = meshLink(mesh, distanceM, w.heightM(a), w.heightM(b), Array.isArray(t) ? t : undefined, 0, envA && envB ? [envA, envB] : undefined);
+  const link = meshLink(mesh, distanceM, w.heightM(a, netId), w.heightM(b, netId), Array.isArray(t) ? t : undefined, 0, envA && envB ? [envA, envB] : undefined);
   const solid = rateAt(link.rslDbm, radio.rungs, radio.fadeMarginDb).solid;
   const base = { a: a.id, b: b.id, distanceM, link, kbps: solid?.kbps };
   // Terrain and clutter only take signal away: a fail without them is a fail with them.
@@ -162,11 +162,14 @@ function waitingWords(pairs: PairResult[]): string {
 /** A net's verdict. name gives a site's display name. */
 export function judgeNet(net: PlanNet, radio: NetRadio | string, w: PlanWorld, name: (id: string) => string): NetVerdict {
   const at = new Map(w.sites.map((s) => [s.id, s]));
+  if (net.channel === "satcom" && net.members.length >= 2) {
+    return { status: "unchecked", headline: "Goes through the satellite, so it isn't checked here. Use Satellite Link Analysis.", lines: [], pairs: [] };
+  }
   const pairIds = netPairs(net).filter(([x, y]) => at.has(x) && at.has(y));
   if (typeof radio === "string" || !pairIds.length) {
     return { status: "incomplete", headline: typeof radio === "string" ? radio : net.members.length ? "Only one station." : "No stations.", lines: [], pairs: [] };
   }
-  const pairs = pairIds.map(([x, y]) => judgePair(radio, at.get(x)!, at.get(y)!, w));
+  const pairs = pairIds.map(([x, y]) => judgePair(radio, at.get(x)!, at.get(y)!, w, net.id));
   const unchecked = pairs.filter((p) => p.state === "unchecked");
   const weakest = pairs.reduce((m, p) => (p.link.marginDb < m.link.marginDb ? p : m), pairs[0]);
   const weakLine = `Weakest: ${name(weakest.a)} to ${name(weakest.b)}, ${dB(weakest.link.marginDb)} margin${weakest.state === "unchecked" ? " before terrain" : ""}.`;
