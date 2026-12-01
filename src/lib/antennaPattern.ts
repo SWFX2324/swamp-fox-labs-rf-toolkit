@@ -108,8 +108,10 @@ export function pattern3d(designId: string): ((thetaDeg: number, phiDeg: number)
       return (t, p) => segmentsField(SLOPER_TERMINATED, t, p);
     case "sloper-tuner":
       return (t, p) => segmentsField(SLOPER_TUNER, t, p);
-    case "groundplane":
     case "jungle292":
+      // Three legs hanging from the feed with the coax shield above: roughly a vertical half-wave, in free space.
+      return (t) => wireField(0.5, t);
+    case "groundplane":
     case "fiveeighths": {
       const h = designId === "fiveeighths" ? 0.625 : 0.25;
       // Over ground: nothing below the horizon.

@@ -29,12 +29,14 @@ describe("field antennas", () => {
     }
   });
 
-  it("gives the Jungle 292 a ground plane radiator and three radials", () => {
+  it("cuts the Jungle 292's legs and sticks to 234/f, trimming only the legs", () => {
     const f = toHz(50, "MHz");
-    const [radiator, radials] = elementLengths(design("jungle292"), f, ARRL_WIRE);
-    expect(feet(radiator.lengthM)).toBeCloseTo(234 / 50, 2);
-    expect(radials.count).toBe(3);
-    expect(radials.tuned).toBe(false);
+    const [legs, sticks] = elementLengths(design("jungle292"), f, ARRL_WIRE);
+    expect(feet(legs.lengthM)).toBeCloseTo(234 / 50, 2);
+    expect(sticks.lengthM).toBeCloseTo(legs.lengthM, 9);
+    expect(legs.count).toBe(3);
+    expect(legs.tuned).toBe(true);
+    expect(sticks.tuned).toBe(false);
   });
 });
 

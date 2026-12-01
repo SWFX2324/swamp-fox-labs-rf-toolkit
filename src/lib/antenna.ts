@@ -22,6 +22,8 @@ export interface ElementSpec {
   scaled?: boolean;
   /** True for a position rather than a length to cut, like the J-pole's feed tap. */
   position?: boolean;
+  /** True for a part cut to its length once and not trimmed, though it scales with the factor (a Jungle 292's spacing sticks). */
+  exact?: boolean;
   /** True for a row that adds up other parts (a dipole's total), so trimming advice leaves it out. */
   sum?: boolean;
 }
@@ -125,10 +127,10 @@ export const designs: AntennaDesign[] = [
     factorLabel: "Shortening factor",
     defaultFactor: 0.95,
     elements: [
-      { name: "Radiator", fraction: 0.25 },
-      { name: "Radials", fraction: 0.25, count: 3, scaled: false },
+      { name: "Legs", fraction: 0.25, count: 3 },
+      { name: "Spacing sticks", fraction: 0.25, count: 3, exact: true },
     ],
-    feed: "About 50 Ω with the radials drooped about 45°. Coax center to the radiator, shield to all three radials.",
+    feed: "Coax center to all three legs at the top; the shield isn't connected at the antenna. The match depends on the height and the coax run, so check the SWR.",
   },
   {
     id: "fiveeighths",
@@ -226,7 +228,7 @@ export function elementLengths(design: AntennaDesign, freqHz: number, factor: nu
     name: e.name,
     count: e.count ?? 1,
     lengthM: e.fraction * lambda * (e.scaled === false ? 1 : factor),
-    tuned: e.scaled !== false && !e.position,
+    tuned: e.scaled !== false && !e.position && !e.exact,
     sum: !!e.sum,
   }));
 }

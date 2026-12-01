@@ -342,42 +342,43 @@ function sloper([wireLen, cp]: ElementLength[], terminated: boolean): Drawn {
   return { body, s };
 }
 
-/** The Jungle 292, to scale: hung by a rope from the top insulator, three radials sloping down 45° to insulators and ropes. */
-function jungle292([radiator, radials]: ElementLength[]): Drawn {
-  const droop = (45 * Math.PI) / 180;
-  const rx = radials.lengthM * Math.cos(droop);
-  const ry = radials.lengthM * Math.sin(droop);
-  const s = Math.min((W - 260) / (2 * rx), (GY - 100) / (radiator.lengthM + ry));
-  const cx = W / 2 + 40;
-  const top: Pt = [cx, 40];
-  const base = top[1] + radiator.lengthM * s;
-  const left: Pt = [cx - rx * s, base + ry * s];
-  const right: Pt = [cx + rx * s, base + ry * s];
-  const back: Pt = [cx + rx * s * 0.25, base + ry * s * 0.55];
+/**
+ * The Jungle 292, to scale and centered: the coax comes down from a tree limb
+ * to the feed at the top, and three legs slope down from it to the corners of
+ * a triangle of spacing sticks (each as long as a leg, so the legs droop about
+ * 55°). Seen from the side: two corners left and right, the third behind
+ * (dashed).
+ */
+function jungle292([legs, sticks]: ElementLength[]): Drawn {
+  const L = legs.lengthM;
+  // Corners sit L/√3 from the center; the legs drop the rest of their length.
+  const drop = Math.sqrt(L * L - (L * L) / 3);
+  const half = sticks.lengthM / 2;
+  const s = Math.min((W - 160) / sticks.lengthM, (GY - 150) / drop);
+  const cx = W / 2;
+  const feedY = 70;
+  const cornerY = feedY + drop * s;
+  const left: Pt = [cx - half * s, cornerY];
+  const right: Pt = [cx + half * s, cornerY];
+  const back: Pt = [cx, cornerY - 14];
   const amp = (u: number) => Math.sin((Math.PI / 2) * (1 - u));
   const body = [
-    `<g class="currents">${band([cx, base], top, amp)}${band([cx, base], left, amp, 9)}${band([cx, base], right, amp, 9)}</g>`,
-    rope(top, [cx, 4]),
-    `<path class="radial back" d="M${cx} ${base.toFixed(1)} L${back[0].toFixed(1)} ${back[1].toFixed(1)}"/>`,
-    rope(left, [Math.max(4, left[0] - 24), GY]),
-    rope(right, [Math.min(W - 4, right[0] + 24), GY]),
-    downTo(cx, base + 6, "coax"),
-    wire([cx, base], top, 0),
-    wire([cx, base], left, 1),
-    wire([cx, base], right, 1),
-    insulator(top),
+    `<g class="currents">${band([cx, feedY], left, amp, 9)}${band([cx, feedY], right, amp, 9)}</g>`,
+    `<path class="coax" d="M${cx} 0 V${feedY - 5}"/><path class="coax-core-line" d="M${cx} 0 V${feedY - 5}"/>`,
+    `<path class="radial back" d="M${cx} ${feedY} L${back[0]} ${back[1].toFixed(1)}"/>`,
+    `<path class="stick back" d="M${left[0].toFixed(1)} ${left[1].toFixed(1)} L${back[0]} ${back[1].toFixed(1)} L${right[0].toFixed(1)} ${right[1].toFixed(1)}"/>`,
+    `<line class="stick" data-el="1" x1="${left[0].toFixed(1)}" y1="${left[1].toFixed(1)}" x2="${right[0].toFixed(1)}" y2="${right[1].toFixed(1)}"/>`,
+    wire([cx, feedY], left, 0),
+    wire([cx, feedY], right, 0),
     insulator(left),
     insulator(right),
-    feed([cx, base], 14, 9),
-    dim([cx + 46, top[1]], [cx + 46, base]),
-    tag(cx + 56, (top[1] + base) / 2, radiator.lengthM, "start", "", 0),
-    part(cx - 10, top[1] + 24, "Radiator", "end"),
-    part(cx + 10, 14, "Rope to a limb", "start"),
-    part(cx - 16, base - 4, "Feed point", "end"),
-    tag(left[0], left[1] + 22, radials.lengthM, "middle", "", 1),
-    part(right[0] + 10, right[1] - 8, `Radials ×${radials.count}`, "start"),
-    part(cx + 8, GY - 8, "Coax to radio", "start"),
-    person(40, s, GY - 40),
+    feed([cx, feedY], 14, 9),
+    part(cx + 12, 22, "Coax over a limb to the radio", "start"),
+    part(cx - 14, feedY + 4, "Feed point", "end"),
+    tag((cx + left[0]) / 2 - 12, (feedY + cornerY) / 2, L, "end", "", 0),
+    part((cx + right[0]) / 2 + 14, (feedY + cornerY) / 2, `Legs ×${legs.count}`, "start"),
+    tag(cx, cornerY + 24, sticks.lengthM, "middle", `Sticks ×${sticks.count}`, 1),
+    person(36, s, GY - 40),
   ].join("");
   return { body, s };
 }

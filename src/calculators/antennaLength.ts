@@ -26,7 +26,7 @@ const ANTENNA_POSE: Record<string, PatternScene["antenna"]> = {
   fullwave: "horizontal",
   efhw: "horizontal",
   groundplane: "ground",
-  jungle292: "ground",
+  jungle292: "vertical",
   invertedv: "horizontal",
   "sloper-terminated": "horizontal",
   "sloper-tuner": "horizontal",
