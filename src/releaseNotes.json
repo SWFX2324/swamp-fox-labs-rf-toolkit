@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "2026.11.30.12",
+      "date": "2026-11-30",
+      "notes": {
+        "feature": [
+          "Plan: build Voice, Data and Voice & Data nets and the sites they share on one map. Voice nets mark net control; data nets pick a radio preset.",
+          "Plan health: what each net is missing, co-site problems at every site with two or more radios, and whether terrain for every path is saved offline. Link and mesh results come next.",
+          "Ready check: a Plan line for the plan's paths."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.11.30.11",
       "date": "2026-11-30",
       "notes": {

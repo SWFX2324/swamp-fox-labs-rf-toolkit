@@ -10,6 +10,7 @@ import { sampleCount } from "./profile";
 import { type TileId, chooseZoom, tilesCovering, tilesForPoints, zoomForPoints } from "./terrainTiles";
 import type { StorageLike } from "./pathStore";
 import { parseCoordinates } from "./coords";
+import { loadPlan, planPaths } from "./plan";
 
 /** The terrain tiles a terrain profile between two points loads, as Link and Mesh fetch them. */
 export function pathTerrainTiles(a: LatLon, b: LatLon): TileId[] {
@@ -102,6 +103,14 @@ export function readMeshPlan(storage: StorageLike): ReadyPlan | undefined {
     for (let j = i + 1; j < nodes.length; j++) if (distanceBetweenM(nodes[i], nodes[j]) >= 50) paths.push({ a: nodes[i], b: nodes[j] });
   const settings = (saved.settings ?? {}) as Record<string, unknown>;
   return { points: nodes, paths, auto: settings.environment === AUTO_ENVIRONMENT };
+}
+
+/** The Plan page's plan: every site, and every path its nets need. */
+export function readPlanPlan(storage: StorageLike): ReadyPlan | undefined {
+  const plan = loadPlan(storage);
+  const paths = planPaths(plan);
+  if (!paths.length) return undefined;
+  return { points: plan.sites.map((s) => ({ lat: s.lat, lon: s.lon })), paths, auto: false };
 }
 
 const METERS_PER: Record<string, number> = { mi: 1609.344, km: 1000 };

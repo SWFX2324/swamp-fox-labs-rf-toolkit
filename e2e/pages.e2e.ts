@@ -10,6 +10,7 @@ const BASE = "/swamp-fox-labs-rf-toolkit/";
 /** Each page: its address after the "#", a name for the report, and something only it shows once rendered. */
 const PAGES: [hash: string, name: string, shows: string][] = [
   ["", "Home", ".tool-card"],
+  ["plan", "Plan", ".plan-map"],
   ["link", "VHF/UHF Link Analysis", ".lb-map"],
   ["coverage", "VHF/UHF Coverage Analysis", ".lb-map"],
   ["mesh", "MANET Mesh Planner", ".lb-map"],

@@ -16,6 +16,7 @@ import {
   readCoveragePlan,
   readLinkPlan,
   readMeshPlan,
+  readPlanPlan,
 } from "../lib/readiness";
 import { type TileId, tileUrl, tilesForPoints } from "../lib/terrainTiles";
 import type { LatLon } from "../lib/geo";
@@ -79,6 +80,18 @@ async function missing(tiles: TileId[], has: (url: string) => Promise<boolean>, 
 
 /** "1 path" or "3 paths". */
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** How many of these paths have neither kept heights nor every terrain tile on the device. */
+export async function pathsMissingTerrain(list: { a: LatLon; b: LatLon }[]): Promise<number> {
+  const terrain = cacheLookup(TERRAIN_CACHE);
+  const paths = createPathStore(storage);
+  let short = 0;
+  for (const p of list) {
+    if (paths.lookup(p.a, p.b)) continue;
+    if (await missing(pathTerrainTiles(p.a, p.b), terrain, tileUrl)) short++;
+  }
+  return short;
+}
 
 /** Runs every check. */
 export async function checkReadiness(): Promise<ReadyReport> {
@@ -150,7 +163,9 @@ export async function checkReadiness(): Promise<ReadyReport> {
   const link = readLinkPlan(storage);
   const coverage = readCoveragePlan(storage);
   const mesh = readMeshPlan(storage);
+  const whole = readPlanPlan(storage);
   rows.push(
+    await planRow("plan", "Plan", "#plan", whole, "No nets with two or more stations."),
     await planRow("link", "Link", "#link", link, "No link placed."),
     await planRow("coverage", "Coverage", "#coverage", coverage, "No site placed."),
     await planRow("mesh", "Mesh", "#mesh", mesh, "Fewer than 2 nodes placed."),
@@ -159,7 +174,7 @@ export async function checkReadiness(): Promise<ReadyReport> {
   // The satellite map under every point, at any of the zooms a save keeps. A note: plans still calculate without it.
   // Every point once, even when two plans share it.
   const points: LatLon[] = [
-    ...new Map([...(link?.points ?? []), ...(coverage?.points ?? []), ...(mesh?.points ?? [])].map((p) => [`${p.lat.toFixed(5)},${p.lon.toFixed(5)}`, p])).values(),
+    ...new Map([...(whole?.points ?? []), ...(link?.points ?? []), ...(coverage?.points ?? []), ...(mesh?.points ?? [])].map((p) => [`${p.lat.toFixed(5)},${p.lon.toFixed(5)}`, p])).values(),
   ];
   if (points.length) {
     const fill = (template: string, t: TileId) => template.replace("{z}", String(t.z)).replace("{y}", String(t.y)).replace("{x}", String(t.x));

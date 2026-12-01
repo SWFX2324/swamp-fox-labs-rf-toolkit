@@ -25,6 +25,11 @@ const STEPS: Record<string, Step[]> = {
     { target: '.map-taskbar [aria-label="Save this view for offline"]', text: "Download saves the area on screen for offline use." },
     { target: 'details[data-pane="share"]', text: "Share sends the plan by link or QR code, or exports it to TAK." },
   ],
+  plan: [
+    { target: 'details[data-pane="nets"]', text: "Start with nets: add one, set its frequency and type, then add its stations." },
+    { target: ".lb-map", text: "Each station is a site on the map. Drag one to move it; other nets can share it." },
+    { target: ".lb-right .card", text: "Plan health: what each net is missing, co-site problems at each site, and offline terrain." },
+  ],
   coverage: [
     { target: ".lb-map", text: "Tap the map to drop Site A. Add up to four more under More sites." },
     { target: '[data-action="run"]', text: "Run coverage analysis to shade where the site can reach and be heard." },

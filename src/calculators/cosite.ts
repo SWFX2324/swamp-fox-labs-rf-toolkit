@@ -56,17 +56,17 @@ const toRadio = (r: RadioRow): SiteRadio => {
 };
 
 /** A frequency to the nearest 0.1 kHz. */
-const mhz = (f: number) => f.toFixed(4).replace(/0+$/, "").replace(/\.$/, ".0");
+export const mhz = (f: number) => f.toFixed(4).replace(/0+$/, "").replace(/\.$/, ".0");
 
 /** What kind of hit it is, in words. */
-function kindWords(h: Hit): string {
+export function kindWords(h: Hit): string {
   if (h.kind === "spacing") return Math.abs(h.offsetKHz) <= 1 ? "Transmits on this receive frequency" : `Transmitter ${mhz(Math.abs(h.offsetKHz) / 1000)} MHz from this receiver`;
   if (h.kind === "harmonic") return `${h.order === 2 ? "2nd" : "3rd"} harmonic`;
   return `${h.order === 2 ? "2nd" : h.order === 3 ? "3rd" : "5th"}-order intermod`;
 }
 
 /** How far off the receive channel the product sits. */
-const offWords = (h: Hit) => (Math.abs(h.offsetKHz) < 0.05 ? "on channel" : `${Math.abs(h.offsetKHz).toFixed(1)} kHz off`);
+export const offWords = (h: Hit) => (Math.abs(h.offsetKHz) < 0.05 ? "on channel" : `${Math.abs(h.offsetKHz).toFixed(1)} kHz off`);
 
 export const cositeCalculator: Calculator = {
   id: "cosite",

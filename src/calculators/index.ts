@@ -6,6 +6,7 @@ import { converterCalculator } from "./converter";
 import { coverageCalculator } from "./coverage";
 import { linkBudgetCalculator } from "./linkBudget";
 import { meshCalculator } from "./mesh";
+import { planCalculator } from "./plan";
 import { powerPlanCalculator } from "./powerPlan";
 import { readyCheckCalculator } from "./readyCheck";
 import { troubleshootCalculator } from "./troubleshoot";
@@ -27,6 +28,7 @@ export interface Calculator {
 }
 
 export const calculators: Calculator[] = [
+  planCalculator,
   linkBudgetCalculator,
   coverageCalculator,
   meshCalculator,
