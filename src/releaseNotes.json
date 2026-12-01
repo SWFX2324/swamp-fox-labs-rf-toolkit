@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.10",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "Net Planner sites show battery runtime and generator load as charts.",
+          "Site fields say Batteries, Battery rating and Battery health."
+        ],
+        "fix": [
+          "The role picker shows one arrow on iPhone."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.9",
       "date": "2026-12-01",
       "notes": {

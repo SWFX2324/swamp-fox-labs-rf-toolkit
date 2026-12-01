@@ -577,23 +577,46 @@ export const planCalculator: Calculator = {
             .map((e) => `<li><span>${escapeHtml(partName(e))}</span><b>${e.sum ? lengthText(e.lengthM) : e.tuned ? `cut ${lengthText(cutLength(e))}` : lengthText(e.lengthM)}</b>${e.tuned && !e.sum ? `<em>final ${lengthText(e.lengthM)}</em>` : ""}</li>`)
             .join("")}</ul>`
         : "";
-    // A site's runtime and generator lines.
+    // A site's battery runtime and generator as two small charts.
     const totalsHtml = (id: string) => {
       const sh = siteSheet(plan, id);
       if (!sh.radios.length) return "";
       const n = sh.batteries;
-      const bb = `${n} BB-2590${n === 1 ? "" : "s"}`;
-      const run = sh.hours !== undefined
-        ? `<b>${hoursText(sh.hours)}</b> on ${bb}: ${watts(sh.totalW)} average, ${siteById(id)!.health || 80}% battery health.`
-        : n
-          ? "Set the nets' power to see how long the batteries last."
-          : `${watts(sh.totalW)} average. Enter how many BB-2590s to see how long they last.`;
+      const site = siteById(id)!;
+      const batteries = `${n} ${n === 1 ? "battery" : "batteries"}`;
+      // Battery: runtime on a day scale (three days past 24 h), filled to the hours it lasts.
+      const span = sh.hours !== undefined && sh.hours > 24 ? 72 : 24;
+      const ticks = span === 72 ? [0, 24, 48, 72] : [0, 6, 12, 18, 24];
+      const fill = sh.hours !== undefined ? Math.min(100, (sh.hours / span) * 100) : 0;
+      const battery = `<div class="pv-tile">
+          <div class="pv-head"><span class="pv-label">Battery</span><span class="pv-big">${sh.hours !== undefined ? hoursText(sh.hours) : "–"}</span></div>
+          <div class="pv-bar" role="img" aria-label="${sh.hours !== undefined ? `Runs ${hoursText(sh.hours)} on ${batteries}` : "No runtime yet"}">
+            ${fill ? `<span class="pv-seg pv-run" style="width:${fill.toFixed(1)}%" title="${sh.hours !== undefined ? hoursText(sh.hours) : ""}"></span>` : ""}
+            ${ticks.slice(1, -1).map((t) => `<span class="pv-tick" style="left:${((t / span) * 100).toFixed(1)}%"></span>`).join("")}
+          </div>
+          <div class="pv-scale">${ticks.map((t) => `<span>${span === 72 ? t / 24 : t}${t === span ? (span === 72 ? " days" : " h") : ""}</span>`).join("")}</div>
+          <div class="pv-sub">${sh.hours !== undefined ? `${batteries} · ${watts(sh.totalW)} average · ${escapeHtml(site.health || "80")}% health` : n ? "Set the nets' power to see runtime." : "Enter how many batteries the site has."}</div>
+        </div>`;
+      // Generator: its rating as the bar, the radios and recharging as the load, and the 80% planning line.
       const g = sh.generator;
-      const gen = g
-        ? `<b>Generator: ${generatorText(g)}</b> for ${watts(g.loadW)}: every radio transmitting at once${g.chargeW ? ` and recharging ${bb} in about ${CHARGE_HOURS} h` : ""}, under ${Math.round(GENERATOR_LIMIT * 100)}% load.`
-        : "";
-      const unknown = sh.unknown ? ` ${sh.unknown} ${sh.unknown === 1 ? "radio has" : "radios have"} no power set and ${sh.unknown === 1 ? "isn't" : "aren't"} counted.` : "";
-      return `<p class="sheet-total">${run}${unknown}</p>${gen ? `<p class="sheet-total">${gen}</p>` : ""}`;
+      let gen = "";
+      if (g) {
+        const capW = g.kw * 1000 * g.count;
+        const radiosW = g.loadW - g.chargeW;
+        const pct = (w: number) => ((w / capW) * 100).toFixed(1);
+        const limit = Math.round(GENERATOR_LIMIT * 100);
+        gen = `<div class="pv-tile">
+          <div class="pv-head"><span class="pv-label">Generator</span><span class="pv-big">${generatorText(g)}</span></div>
+          <div class="pv-bar" role="img" aria-label="${watts(g.loadW)} load on ${generatorText(g)}: radios ${watts(radiosW)}${g.chargeW ? `, recharging ${watts(g.chargeW)}` : ""}">
+            <span class="pv-seg pv-radios" style="width:${pct(radiosW)}%" title="Radios, all transmitting: ${watts(radiosW)}"></span>
+            ${g.chargeW ? `<span class="pv-seg pv-charge" style="width:${pct(g.chargeW)}%" title="Recharging ${batteries} in about ${CHARGE_HOURS} h: ${watts(g.chargeW)}"></span>` : ""}
+            <span class="pv-limit" style="left:${limit}%" title="${limit}% planning limit"></span>
+          </div>
+          <div class="pv-key"><span><i class="pv-radios"></i>Radios ${watts(radiosW)}</span>${g.chargeW ? `<span><i class="pv-charge"></i>Charging ${watts(g.chargeW)}</span>` : ""}<span class="pv-of">${limit}% line</span></div>
+        </div>`;
+      }
+      const unknown = sh.unknown ? `<p class="note">${sh.unknown} ${sh.unknown === 1 ? "radio has" : "radios have"} no power set and ${sh.unknown === 1 ? "isn't" : "aren't"} counted.</p>` : "";
+      return `<div class="power-viz">${battery}${gen}</div>${unknown}`;
     };
     // One site's card.
     const siteCard = (s: PlanSite, i: number) => {
@@ -618,11 +641,11 @@ export const planCalculator: Calculator = {
         <div class="net-body">
           <div class="fields">
             <label>Name<input data-sf="name" type="text" maxlength="40" placeholder="Site ${i + 1}" value="${escapeHtml(s.name)}" /></label>
-            <label>BB-2590s<input data-sb="batteries" type="number" inputmode="numeric" step="1" min="0" placeholder="0" value="${escapeHtml(s.batteries)}" /></label>
-            <label>BB-2590 rating<span class="input-unit"><input data-sb="batteryAh" type="number" inputmode="decimal" step="any" min="0" placeholder="${BB2590_AH}" value="${escapeHtml(s.batteryAh)}" /><span class="unit">Ah</span></span></label>
+            <label>Batteries<input data-sb="batteries" type="number" inputmode="numeric" step="1" min="0" placeholder="0" value="${escapeHtml(s.batteries)}" /></label>
+            <label>Battery rating<span class="input-unit"><input data-sb="batteryAh" type="number" inputmode="decimal" step="any" min="0" placeholder="${BB2590_AH}" value="${escapeHtml(s.batteryAh)}" /><span class="unit">Ah</span></span></label>
             <label>Battery health<span class="input-unit"><input data-sb="health" type="number" inputmode="decimal" step="any" min="0" max="100" placeholder="80" value="${escapeHtml(s.health)}" /><span class="unit">%</span></span></label>
           </div>
-          <p class="note sheet-note">Rating is in 12 V mode (sections in parallel); makers list 15 to 16.4 Ah.</p>
+          <p class="note sheet-note">Rating per battery in 12 V mode (sections in parallel); makers list 15 to 16.4 Ah.</p>
           ${radios || `<p class="note">This site isn't on any net yet.</p>`}
           <div data-sheet-out="totals">${totalsHtml(s.id)}</div>
           <div class="net-actions"><button type="button" class="secondary danger-link" data-action="deleteSite">Delete site</button></div>
@@ -717,7 +740,7 @@ export const planCalculator: Calculator = {
             .join("");
           const n = sh.batteries;
           const battery = sh.hours !== undefined
-            ? `${hoursText(sh.hours)} on ${n} BB-2590${n === 1 ? "" : "s"} (${watts(sh.totalW)} average, ${escapeHtml(s.health || "80")}% health, ${escapeHtml(s.batteryAh || String(BB2590_AH))} Ah at ${BB2590_V} V each)`
+            ? `${hoursText(sh.hours)} on ${n} ${n === 1 ? "battery" : "batteries"} (${watts(sh.totalW)} average, ${escapeHtml(s.health || "80")}% health, ${escapeHtml(s.batteryAh || String(BB2590_AH))} Ah at ${BB2590_V} V each)`
             : "No batteries entered";
           const gen = sh.generator ? `${generatorText(sh.generator)} (${watts(sh.generator.loadW)} with every radio transmitting${sh.generator.chargeW ? " and batteries recharging" : ""}, power supplies at ${Math.round(SUPPLY_EFFICIENCY * 100)}%)` : "Set the nets' power";
           return `<section class="plan-print-site">
