@@ -3,10 +3,12 @@ import { type Plan, newNet } from "./plan";
 import { linkToPlan, meshToPlan, netToLink, netToMesh } from "./planTools";
 
 function plan(): Plan {
-  const site = (id: string, lat: number, height = "20") => ({ id, name: id === "c" ? "" : id.toUpperCase(), lat, lon: -80, height });
+  const site = (id: string, lat: number, height = "20") => ({ id, name: id === "c" ? "" : id.toUpperCase(), lat, lon: -80, height, batteryAh: "", batteryV: "", antennas: {} });
   return {
     name: "P",
     heightUnit: "ft",
+    talk: "10",
+    usable: "80",
     sites: [site("a", 33), site("b", 33.05), site("c", 33.1, "")],
     nets: [
       { ...newNet("data", 1), id: "d1", freq: "915", width: "1000", power: "1", gain: "3", sens: "-100", preset: "p1", members: ["a", "b", "c"] },

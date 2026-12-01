@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { type Plan, cleanPlan, controlOf, netPairs, netProblems, newNet, planPaths, siteRadios } from "./plan";
 import { cositeHits } from "./intermod";
 
-const site = (id: string, lat: number, lon: number) => ({ id, name: id.toUpperCase(), lat, lon, height: "10" });
+const site = (id: string, lat: number, lon: number) => ({ id, name: id.toUpperCase(), lat, lon, height: "10", batteryAh: "", batteryV: "", antennas: {} });
 
 function samplePlan(): Plan {
   const voice = { ...newNet("voice", 1), id: "v1", freq: "150", members: ["a", "b", "c"], control: "b" };
   const data = { ...newNet("data", 2), id: "d1", freq: "151", width: "12.5", preset: "p1", members: ["a", "b", "c"] };
-  return { name: "Test", heightUnit: "ft", sites: [site("a", 33, -80), site("b", 33.1, -80), site("c", 33.2, -80)], nets: [voice, data] };
+  return { name: "Test", heightUnit: "ft", talk: "10", usable: "80", sites: [site("a", 33, -80), site("b", 33.1, -80), site("c", 33.2, -80)], nets: [voice, data] };
 }
 
 describe("plan", () => {

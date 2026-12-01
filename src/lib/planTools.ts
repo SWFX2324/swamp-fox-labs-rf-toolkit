@@ -6,7 +6,7 @@
 
 import { STATE_VERSION_KEY } from "./appSettings";
 import { formatLatLon, type LatLon } from "./geo";
-import { MAX_MEMBERS, MAX_SITES, type Plan, type PlanNet, type PlanSite, newId } from "./plan";
+import { MAX_MEMBERS, MAX_SITES, type Plan, type PlanNet, type PlanSite, newSite } from "./plan";
 import { asDistanceUnit, asFrequencyUnit, asPowerUnit, fromMeters, toDbm, toHz, toMeters } from "./units";
 
 /** A site's display name: its own, or "Site n" by its place in the list. */
@@ -114,7 +114,7 @@ export function meshToPlan(plan: Plan, netId: string, saved: unknown): Plan {
       Object.assign(site, { lat, lon, height, name: name === label ? site.name : name });
     } else {
       if (next.sites.length >= MAX_SITES) continue;
-      site = { id: newId(), name, lat, lon, height };
+      site = { ...newSite(lat, lon, name), height };
       next.sites.push(site);
     }
     if (!members.includes(site.id) && members.length < MAX_MEMBERS) members.push(site.id);

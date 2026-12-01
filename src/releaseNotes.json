@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.4",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "Plan: site sheets. Each site's radios, battery runtime, and cut lengths for the antenna it picks for each net, at that net's frequency.",
+          "Battery runtime uses the plan's talk time and usable battery share. Draw is estimated on the high side unless a net has its radio's own figures.",
+          "Print site sheets: one page per site, with its antenna cut tables."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.3",
       "date": "2026-12-01",
       "notes": {

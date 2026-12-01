@@ -7,6 +7,7 @@
 // One active plan is kept on the device. Like share links, what's read back
 // is checked field by field, so a damaged entry can't break the page.
 
+import { findDesign } from "./antenna";
 import type { LatLon } from "./geo";
 import type { SiteRadio } from "./intermod";
 import { type ModeId, MODES } from "./modes";
@@ -27,6 +28,11 @@ export interface PlanSite {
   lon: number;
   /** Antenna height in the plan's height unit, as typed. */
   height: string;
+  /** The site's battery: amp-hours and volts, as typed; blank for none. */
+  batteryAh: string;
+  batteryV: string;
+  /** The antenna this site builds for each net, by net id: an Antenna Length design id. */
+  antennas: Record<string, string>;
 }
 
 export interface PlanNet {
@@ -51,6 +57,9 @@ export interface PlanNet {
   sens: string;
   /** Voice & Data nets: the voice stream each route must carry, kbps, as typed; blank for 16. */
   voiceRate: string;
+  /** The radio's draw from its battery while transmitting and while listening, W, as typed; blank for an estimate. */
+  txDraw: string;
+  rxDraw: string;
   /** The stations, as site ids, in order. */
   members: string[];
   /** Voice nets: the net control station's site id. */
@@ -60,6 +69,10 @@ export interface PlanNet {
 export interface Plan {
   name: string;
   heightUnit: "ft" | "m";
+  /** Share of the time each radio transmits, percent, as typed: for battery runtime. */
+  talk: string;
+  /** Share of each battery's rating that can be used, percent, as typed. */
+  usable: string;
   sites: PlanSite[];
   nets: PlanNet[];
 }
@@ -72,7 +85,10 @@ const MAX_TEXT = 40;
 export const PLAN_KEY = "rf-toolkit:plan";
 
 /** A new empty plan. */
-export const emptyPlan = (heightUnit: "ft" | "m" = "ft"): Plan => ({ name: "", heightUnit, sites: [], nets: [] });
+export const emptyPlan = (heightUnit: "ft" | "m" = "ft"): Plan => ({ name: "", heightUnit, talk: "10", usable: "80", sites: [], nets: [] });
+
+/** A new site at a point, with nothing else set yet. */
+export const newSite = (lat: number, lon: number, name = ""): PlanSite => ({ id: newId(), name, lat, lon, height: "", batteryAh: "", batteryV: "", antennas: {} });
 
 /** A short random id. */
 export const newId = () => Math.random().toString(36).slice(2, 10);
@@ -97,6 +113,8 @@ export function newNet(type: NetType, n: number): PlanNet {
     gain: "",
     sens: "",
     voiceRate: "",
+    txDraw: "",
+    rxDraw: "",
     members: [],
     control: "",
   };
@@ -116,6 +134,8 @@ export function cleanPlan(raw: unknown): Plan {
   const r = (typeof raw === "object" && raw ? raw : {}) as Record<string, unknown>;
   const plan = emptyPlan(r.heightUnit === "m" ? "m" : "ft");
   plan.name = text(r.name);
+  plan.talk = numText(r.talk, "10");
+  plan.usable = numText(r.usable, "80");
   const seen = new Set<string>();
   for (const s of Array.isArray(r.sites) ? r.sites : []) {
     const o = (s ?? {}) as Record<string, unknown>;
@@ -125,7 +145,13 @@ export function cleanPlan(raw: unknown): Plan {
     if (!id || seen.has(id) || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
     if (plan.sites.length >= MAX_SITES) break;
     seen.add(id);
-    plan.sites.push({ id, name: text(o.name), lat, lon, height: text(o.height, 12) });
+    const antennas: Record<string, string> = {};
+    if (typeof o.antennas === "object" && o.antennas) {
+      for (const [net, design] of Object.entries(o.antennas as Record<string, unknown>).slice(0, MAX_NETS * 2)) {
+        if (idOf(net) && typeof design === "string" && findDesign(design)) antennas[net] = design;
+      }
+    }
+    plan.sites.push({ id, name: text(o.name), lat, lon, height: text(o.height, 12), batteryAh: numText(o.batteryAh), batteryV: numText(o.batteryV), antennas });
   }
   for (const n of Array.isArray(r.nets) ? r.nets : []) {
     const o = (n ?? {}) as Record<string, unknown>;
@@ -148,6 +174,8 @@ export function cleanPlan(raw: unknown): Plan {
       gain: numText(o.gain),
       sens: numText(o.sens),
       voiceRate: numText(o.voiceRate),
+      txDraw: numText(o.txDraw),
+      rxDraw: numText(o.rxDraw),
       members,
       control: members.includes(control) ? control : "",
     });
