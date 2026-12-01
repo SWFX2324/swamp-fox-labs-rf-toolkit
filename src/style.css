@@ -329,17 +329,12 @@ button.secondary:hover { border-color: var(--accent); }
 }
 .lb-stage .antenna-diagram { margin: 0; padding: 14px 10px 8px; }
 .lb-stage .antenna-diagram svg { max-height: 340px; }
-/* The to-scale drawing: ground, ropes, breaks, the person and the scale bar. */
+/* The antenna drawing: ground, ropes and breaks. */
 .antenna-diagram { position: relative; }
 .antenna-diagram .ground { stroke: var(--muted); stroke-width: 1.5; opacity: .6; }
 .antenna-diagram .rope { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; }
 .antenna-diagram .mast { fill: none; stroke: var(--text-2); stroke-width: 4; stroke-linecap: round; opacity: .55; }
 .antenna-diagram .break { fill: none; stroke: var(--text-2); stroke-width: 1.5; stroke-linecap: round; }
-.antenna-diagram .person { fill: none; stroke: var(--text-2); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
-.antenna-diagram .person circle { fill: var(--text-2); stroke: none; }
-.antenna-diagram .person-label { fill: var(--muted); font-weight: 500; }
-.antenna-diagram .scalebar path { fill: none; stroke: var(--text-2); stroke-width: 1.5; }
-.antenna-diagram .scalebar text { fill: var(--text-2); font: 600 10px/1 var(--mono); }
 /* The current along the wire: a glowing band, pulsing like an alternating current. */
 .antenna-diagram .current { fill: var(--warning); opacity: .55; animation: current-pulse 1.6s ease-in-out infinite; }
 @keyframes current-pulse { 0%, 100% { opacity: .2; } 50% { opacity: .75; } }

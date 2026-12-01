@@ -1,7 +1,6 @@
-// To-scale drawings of each antenna type. Element lengths are drawn in true
-// proportion, with a 6 ft person (when one fits) and a scale bar for size. Parts
-// that would vanish at large scales (insulators, feed points, labels) are
-// fixed-size symbols. Height above ground isn't part of this tool, so wire
+// Drawings of each antenna type, labeled with the lengths to cut. Parts keep
+// their rough proportions; insulators, feed points and labels are fixed-size
+// symbols. Height above ground isn't part of this tool, so wire
 // antennas hang in the air with a break in the line below them.
 //
 // Each element's wire and tag carry data-el (its index in the design's element
@@ -16,8 +15,6 @@ let W = 640;
 const H = 320;
 /** The ground line's height in the drawing. */
 const GY = H - 30;
-/** A person for scale, meters. */
-const PERSON_M = 1.83;
 
 type Anchor = "start" | "middle" | "end";
 type Pt = [number, number];
@@ -88,34 +85,6 @@ function downTo(x: number, y: number, kind: "coax" | "ladder" | "mast", breakIt 
   );
 }
 
-/** A 6 ft person standing on the ground at x, when they'd be a sensible size at this scale. */
-function person(x: number, s: number, maxPx: number): string {
-  const h = PERSON_M * s;
-  if (h < 10 || h > maxPx) return "";
-  const k = h / 100;
-  // Drawn in a 100-unit-tall box: head, body, arms and legs.
-  return (
-    `<g class="person" transform="translate(${x.toFixed(1)} ${GY}) scale(${k.toFixed(4)})">` +
-    `<circle cx="0" cy="-90" r="8.5"/><path d="M0 -80 V-42 M0 -42 L-9 0 M0 -42 L9 0 M0 -72 L-12 -50 M0 -72 L12 -50"/></g>` +
-    `<text class="part person-label" x="${x.toFixed(1)}" y="${(GY + 18).toFixed(1)}" text-anchor="middle">6 ft</text>`
-  );
-}
-
-/** The scale bar: the longest round length (in feet or inches) that fits in about 140 px. */
-function scaleBar(s: number): string {
-  const inches = [1, 2, 3, 6, 12, 24, 36, 60, 120, 240, 600, 1200, 2400];
-  const fit = inches.filter((i) => i * 0.0254 * s <= 140);
-  const len = fit.length ? fit[fit.length - 1] : inches[0];
-  const px = len * 0.0254 * s;
-  const label = len >= 12 ? `${len / 12} ft` : `${len} in`;
-  const x = W - 16 - px;
-  const y = GY + 14;
-  return (
-    `<g class="scalebar"><path d="M${x.toFixed(1)} ${y - 4} V${y} H${(x + px).toFixed(1)} V${y - 4}"/>` +
-    `<text x="${(x + px / 2).toFixed(1)}" y="${y + 12}" text-anchor="middle">${label} (${metric(len * 0.0254)})</text></g>`
-  );
-}
-
 /**
  * The current overlay along a straight wire: a band whose width follows the
  * current's strength, given as amp(u) from 0 to 1 at each point along the wire
@@ -157,14 +126,9 @@ function bandPath(pts: Pt[], amp: (u: number) => number, maxW = 12): string {
 
 const TAU = 2 * Math.PI;
 
-/** A drawing's markup, and the scale it was drawn at (pixels per meter) for the scale bar. */
-interface Drawn {
-  body: string;
-  s: number;
-}
 
-/** A center-fed dipole, to scale; a full-wave one is fed with ladder line. */
-function dipole([leg, total]: ElementLength[], full: boolean): Drawn {
+/** A center-fed dipole; a full-wave one is fed with ladder line. */
+function dipole([leg, total]: ElementLength[], full: boolean): string {
   const s = (W - 120) / (2 * leg.lengthM);
   const cx = W / 2;
   const y = 112;
@@ -196,13 +160,12 @@ function dipole([leg, total]: ElementLength[], full: boolean): Drawn {
     // The total sits on the right half, clear of the line down the middle.
     tag(cx + 10 + l / 2, y + 50, total.lengthM, "middle", "Total", 1),
     part(cx + 12, GY - 8, full ? "Ladder line to tuner" : "Coax to radio", "start"),
-    person(36, s, GY - y - 20),
   ].join("");
-  return { body, s };
+  return body;
 }
 
-/** An end-fed half-wave, to scale: the radiator, the transformer at the fed end, and a short counterpoise. */
-function efhw([radiator, counterpoise]: ElementLength[]): Drawn {
+/** An end-fed half-wave: the radiator, the transformer at the fed end, and a short counterpoise. */
+function efhw([radiator, counterpoise]: ElementLength[]): string {
   const slope = (35 * Math.PI) / 180;
   const s = (W - 150) / (radiator.lengthM + counterpoise.lengthM * Math.cos(slope));
   const tx = 50 + counterpoise.lengthM * Math.cos(slope) * s;
@@ -226,18 +189,17 @@ function efhw([radiator, counterpoise]: ElementLength[]): Drawn {
     part(end[0], y + 26, "Insulator", "middle"),
     tag(Math.max(cpEnd[0], 60), cpEnd[1] + 22, counterpoise.lengthM, "start", "Counterpoise", 1),
     part(tx - 2, GY - 8, "Coax to radio", "start"),
-    person(W - 40, s, GY - y - 20),
   ].join("");
-  return { body, s };
+  return body;
 }
 
-/** A vertical over drooping radials, to scale, on a mast; the 5/8-wave version has a matching coil at its base. */
-function vertical([radiator, radials]: ElementLength[], fiveEighths: boolean): Drawn {
+/** A vertical over drooping radials, on a mast; the 5/8-wave version has a matching coil at its base. */
+function vertical([radiator, radials]: ElementLength[], fiveEighths: boolean): string {
   const droop = (45 * Math.PI) / 180;
   const rx = radials.lengthM * Math.cos(droop);
   const ry = radials.lengthM * Math.sin(droop);
   const s = Math.min((W - 260) / (2 * rx), (GY - 120) / (radiator.lengthM + ry));
-  const cx = W / 2 + 40;
+  const cx = W / 2;
   const base = 46 + radiator.lengthM * s;
   const top: Pt = [cx, base - radiator.lengthM * s];
   const left: Pt = [cx - rx * s, base + ry * s];
@@ -268,13 +230,12 @@ function vertical([radiator, radials]: ElementLength[], fiveEighths: boolean): D
     tag(left[0], left[1] + 22, radials.lengthM, "middle", "", 1),
     part(right[0] + 10, right[1] + 4, `Radials ×${radials.count}`, "start"),
     part(cx + 8, GY - 8, "Mast, coax inside", "start"),
-    person(40, s, GY - 40),
   ].join("");
-  return { body, s };
+  return body;
 }
 
-/** An inverted V, to scale: two legs sloping down 45° from a mast-top feed, the ends roped to stakes. */
-function invertedV([leg, total, span]: ElementLength[]): Drawn {
+/** An inverted V: two legs sloping down 45° from a mast-top feed, the ends roped to stakes. */
+function invertedV([leg, total, span]: ElementLength[]): string {
   const c = Math.SQRT1_2;
   const s = Math.min((W - 140) / (2 * leg.lengthM * c), (GY - 120) / (leg.lengthM * c));
   const cx = W / 2;
@@ -302,13 +263,12 @@ function invertedV([leg, total, span]: ElementLength[]): Drawn {
     tag(cx - (R[0] - L[0]) / 4, L[1] + 26, span.lengthM, "middle", "Span", 2),
     tag(cx + (R[0] - L[0]) / 4, L[1] + 26, total.lengthM, "middle", "Total", 1),
     part(cx + 10, GY - 8, "Mast, coax along it", "start"),
-    person(36, s, GY - 60),
   ].join("");
-  return { body, s };
+  return body;
 }
 
-/** A sloping long wire at 30°, to scale: low end at the radio, high end at a support; terminated or not. */
-function sloper([wireLen, cp]: ElementLength[], terminated: boolean): Drawn {
+/** A sloping long wire at 30°: low end at the radio, high end at a support; terminated or not. */
+function sloper([wireLen, cp]: ElementLength[], terminated: boolean): string {
   const slope = (30 * Math.PI) / 180;
   const dx = wireLen.lengthM * Math.cos(slope);
   const dy = wireLen.lengthM * Math.sin(slope);
@@ -337,19 +297,18 @@ function sloper([wireLen, cp]: ElementLength[], terminated: boolean): Drawn {
     tag((low[0] + high[0]) / 2 - 20, (low[1] + high[1]) / 2 - 26, wireLen.lengthM, "end", "Wire", 0),
     tag(Math.max(cpEnd[0], 30), GY + 18, cp.lengthM, "start", "Counterpoise", 1),
     part(high[0] - 8, GY - 24, "Tree or mast", "end"),
-    person(low[0] + dx * s * 0.45, s, GY - 40),
   ].join("");
-  return { body, s };
+  return body;
 }
 
 /**
- * The Jungle 292, to scale and centered: the coax comes down from a tree limb
+ * The Jungle 292 centered: the coax comes down from a tree limb
  * to the feed at the top, and three legs slope down from it to the corners of
  * a triangle of spacing sticks (each as long as a leg, so the legs droop about
  * 55°). Seen from the side: two corners left and right, the third behind
  * (dashed).
  */
-function jungle292([legs, sticks]: ElementLength[]): Drawn {
+function jungle292([legs, sticks]: ElementLength[]): string {
   const L = legs.lengthM;
   // Corners sit L/√3 from the center; the legs drop the rest of their length.
   const drop = Math.sqrt(L * L - (L * L) / 3);
@@ -378,17 +337,16 @@ function jungle292([legs, sticks]: ElementLength[]): Drawn {
     tag((cx + left[0]) / 2 - 12, (feedY + cornerY) / 2, L, "end", "", 0),
     part((cx + right[0]) / 2 + 14, (feedY + cornerY) / 2, `Legs ×${legs.count}`, "start"),
     tag(cx, cornerY + 24, sticks.lengthM, "middle", `Sticks ×${sticks.count}`, 1),
-    person(36, s, GY - 40),
   ].join("");
-  return { body, s };
+  return body;
 }
 
-/** A full-wave loop, to scale, both as a square (a quad) and as a triangle (a delta), side by side. */
-function loop([total, square, triangle]: ElementLength[]): Drawn {
+/** A full-wave loop, both as a square (a quad) and as a triangle (a delta), side by side. */
+function loop([total, square, triangle]: ElementLength[]): string {
   const q = square.lengthM;
   const t = triangle.lengthM;
   const s = Math.min((W - 200) / (q + t), (GY - 110) / Math.max(q, t * 0.866));
-  const qx = 90;
+  const qx = (W - (q + t) * s - 70) / 2;
   const bottom = 46 + Math.max(q, t * 0.866) * s;
   const sq: Pt[] = [[qx, bottom], [qx, bottom - q * s], [qx + q * s, bottom - q * s], [qx + q * s, bottom]];
   const tx = qx + q * s + 70;
@@ -414,15 +372,14 @@ function loop([total, square, triangle]: ElementLength[]): Drawn {
     part(tx + (t * s) / 2, bottom - (t * 0.866 * s) / 3, "Delta"),
     tag((qx + tx + t * s) / 2, bottom + 26, total.lengthM, "middle", "Total wire", 0),
     part(sqFeed[0] + 10, GY - 8, "Coax to radio", "start"),
-    person(40, s, GY - 40),
   ].join("");
-  return { body, s };
+  return body;
 }
 
-/** A J-pole, to scale: the long element, the stub beside it, and where the coax taps on. */
-function jpole([long, short, tap]: ElementLength[]): Drawn {
+/** A J-pole: the long element, the stub beside it, and where the coax taps on. */
+function jpole([long, short, tap]: ElementLength[]): string {
   const s = (GY - 90) / long.lengthM;
-  const x = W / 2 + 10;
+  const x = W / 2 - 8;
   const xs = x + 16;
   const bottom = 40 + long.lengthM * s;
   const top = bottom - long.lengthM * s;
@@ -450,13 +407,12 @@ function jpole([long, short, tap]: ElementLength[]): Drawn {
     part(xs + 8, shortTop - 6, "Stub", "start"),
     tag(xs + 44, (shortTop + bottom) / 2 + 14, tap.lengthM, "start", "Tap", 2),
     part(x + 30, GY - 8, "Mast, coax inside", "start"),
-    person(60, s, GY - 40),
   ].join("");
-  return { body, s };
+  return body;
 }
 
-/** Quarter-wave and half-wave coax stubs, to scale, measured inside the coax. */
-function coaxStub([quarter, half]: ElementLength[]): Drawn {
+/** Quarter-wave and half-wave coax stubs, measured inside the coax. */
+function coaxStub([quarter, half]: ElementLength[]): string {
   const s = (W - 140) / half.lengthM;
   // One stub: a connector and a length of coax with its core showing.
   const stub = (y: number, m: number, el: number) => {
@@ -476,12 +432,11 @@ function coaxStub([quarter, half]: ElementLength[]): Drawn {
     dim([70, 170], [70 + half.lengthM * s, 170]),
     tag(70 + (half.lengthM * s) / 2, 170, half.lengthM, "middle", "λ/2", 1),
   ].join("");
-  return { body, s };
+  return body;
 }
 
 /**
- * The to-scale drawing for an antenna design, with its lengths on tags, a
- * person and a scale bar for size, and the current overlay (shown or hidden by
+ * The drawing for an antenna design, with its lengths on tags and the current overlay (shown or hidden by
  * the page). Nothing for a design without one.
  */
 export function drawAntenna(designId: string, lengths: ElementLength[], width = 640): string {
@@ -502,7 +457,7 @@ export function drawAntenna(designId: string, lengths: ElementLength[], width = 
     : undefined;
   if (!drawn) return "";
   return `
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Drawing of the antenna to scale, with its parts and lengths">
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Drawing of the antenna with its parts and lengths">
       <defs>
         <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path class="arrow" d="M0 1 L10 5 L0 9 z"/>
@@ -513,7 +468,6 @@ export function drawAntenna(designId: string, lengths: ElementLength[], width = 
       </defs>
       <rect width="${W}" height="${H}" fill="url(#ant-grid)"/>
       ${designId === "coaxstub" ? "" : `<line class="ground" x1="0" y1="${GY}" x2="${W}" y2="${GY}"/>`}
-      ${drawn.body}
-      ${scaleBar(drawn.s)}
+      ${drawn}
     </svg>`;
 }
