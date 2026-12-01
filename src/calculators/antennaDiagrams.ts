@@ -11,7 +11,8 @@
 import type { ElementLength } from "../lib/antenna";
 import { formatFeetInches } from "../lib/units";
 
-const W = 640;
+/** The drawing's width: 640 normally, narrower for a phone (set by drawAntenna). */
+let W = 640;
 const H = 320;
 /** The ground line's height in the drawing. */
 const GY = H - 30;
@@ -193,7 +194,7 @@ function dipole([leg, total]: ElementLength[], full: boolean): Drawn {
     part(L[0], y + 26, "Insulator", "middle"),
     part(R[0], y + 26, "Insulator", "middle"),
     // The total sits on the right half, clear of the line down the middle.
-    tag(cx + 10 + l / 2, y + 30, total.lengthM, "middle", "Total", 1),
+    tag(cx + 10 + l / 2, y + 50, total.lengthM, "middle", "Total", 1),
     part(cx + 12, GY - 8, full ? "Ladder line to tuner" : "Coax to radio", "start"),
     person(36, s, GY - y - 20),
   ].join("");
@@ -327,7 +328,7 @@ function sloper([wireLen, cp]: ElementLength[], terminated: boolean): Drawn {
     terminated
       ? `<rect class="feed" x="${(high[0] + 2).toFixed(1)}" y="${(resTop + 10).toFixed(1)}" width="10" height="22" rx="2"/>` +
         `<path class="wire" d="M${high[0].toFixed(1)} ${(high[1] + 4).toFixed(1)} V${(resTop + 10).toFixed(1)} M${(high[0] + 7).toFixed(1)} ${(resTop + 32).toFixed(1)} V${GY}"/>` +
-        part(high[0] + 26, resTop + 26, "600 Ω resistor", "start") +
+        part(high[0] - 8, resTop + 60, "600 Ω resistor", "end") +
         part(high[0] - 8, GY - 8, "To ground stake", "end")
       : "",
     wire([box[0] - 12, GY - 4], cpEnd, 1),
@@ -335,8 +336,7 @@ function sloper([wireLen, cp]: ElementLength[], terminated: boolean): Drawn {
     `<text class="feed-text" x="${box[0].toFixed(1)}" y="${(box[1] + 3).toFixed(1)}" text-anchor="middle">${terminated ? "9:1" : "Tuner"}</text>`,
     tag((low[0] + high[0]) / 2 - 20, (low[1] + high[1]) / 2 - 26, wireLen.lengthM, "end", "Wire", 0),
     tag(Math.max(cpEnd[0], 30), GY + 18, cp.lengthM, "start", "Counterpoise", 1),
-    part(high[0] + 26, (resTop + GY) / 2 + 20, "Tree or mast", "start"),
-    terminated ? part((low[0] + high[0]) / 2 + 20, (low[1] + high[1]) / 2 + 26, "Strongest toward the high end →", "start") : "",
+    part(high[0] - 8, GY - 24, "Tree or mast", "end"),
     person(low[0] + dx * s * 0.45, s, GY - 40),
   ].join("");
   return { body, s };
@@ -474,7 +474,6 @@ function coaxStub([quarter, half]: ElementLength[]): Drawn {
     stub(196, half.lengthM, 1),
     dim([70, 170], [70 + half.lengthM * s, 170]),
     tag(70 + (half.lengthM * s) / 2, 170, half.lengthM, "middle", "λ/2", 1),
-    `<text class="note-text" x="${W / 2}" y="246" text-anchor="middle">Length measured inside the coax</text>`,
   ].join("");
   return { body, s };
 }
@@ -484,7 +483,8 @@ function coaxStub([quarter, half]: ElementLength[]): Drawn {
  * person and a scale bar for size, and the current overlay (shown or hidden by
  * the page). Nothing for a design without one.
  */
-export function drawAntenna(designId: string, lengths: ElementLength[]): string {
+export function drawAntenna(designId: string, lengths: ElementLength[], width = 640): string {
+  W = width;
   const drawn =
     designId === "dipole" ? dipole(lengths, false)
     : designId === "invertedv" ? invertedV(lengths)
@@ -500,13 +500,6 @@ export function drawAntenna(designId: string, lengths: ElementLength[]): string 
     : designId === "coaxstub" ? coaxStub(lengths)
     : undefined;
   if (!drawn) return "";
-  const upright = designId === "groundplane" || designId === "fiveeighths" || designId === "jpole" || designId === "loop";
-  const note =
-    designId === "coaxstub" ? "To scale"
-    : designId.startsWith("sloper") ? "To scale at a 30° slope"
-    : designId === "invertedv" ? "To scale · mast height not shown"
-    : upright ? "To scale · mast height not shown"
-    : "To scale · height above ground not shown";
   return `
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Drawing of the antenna to scale, with its parts and lengths">
       <defs>
@@ -521,6 +514,5 @@ export function drawAntenna(designId: string, lengths: ElementLength[]): string 
       ${designId === "coaxstub" ? "" : `<line class="ground" x1="0" y1="${GY}" x2="${W}" y2="${GY}"/>`}
       ${drawn.body}
       ${scaleBar(drawn.s)}
-      <text class="scale-note" x="${W - 8}" y="16" text-anchor="end">${note}</text>
     </svg>`;
 }

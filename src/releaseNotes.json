@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "2026.11.30.4",
+      "date": "2026-11-30",
+      "notes": {
+        "feature": [
+          "Antenna: on phones and tablets the settings come first, then the drawing and pattern, then the cut sheet.",
+          "Antenna: the drawing fits a phone screen without scrolling sideways.",
+          "Antenna: one Pattern card with a 2D/3D switch; 2D charts by default."
+        ],
+        "fix": ["Antenna: removed the notes and subtext under parts and drawings."],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.11.30.3",
       "date": "2026-11-30",
       "notes": {

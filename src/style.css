@@ -322,7 +322,6 @@ button.secondary:hover { border-color: var(--accent); }
 .antenna-length .tiles { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 .antenna-diagram { background: var(--card-2); border-radius: 10px; padding: 8px 6px 4px; margin-bottom: 12px; }
 .antenna-diagram:empty { display: none; }
-.pattern-note { margin-top: 6px; }
 /* Graphic-led pages (Antenna Length): the drawing and patterns take the middle. */
 .lb-stage {
   display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow-y: auto;
@@ -346,10 +345,10 @@ button.secondary:hover { border-color: var(--accent); }
 @keyframes current-pulse { 0%, 100% { opacity: .2; } 50% { opacity: .75; } }
 @media (prefers-reduced-motion: reduce) { .antenna-diagram .current { animation: none; } }
 .antenna-diagram.no-current .currents { display: none; }
-/* On a phone the drawing keeps a readable size and scrolls sideways in its own box. */
+/* On a phone the drawing switches to a narrow layout and fits the width; room above it for the Current button. */
 @media (max-width: 600px) {
-  .antenna-diagram > [data-out="diagram"] { overflow-x: auto; overscroll-behavior-x: contain; padding-top: 30px; }
-  .antenna-diagram [data-out="diagram"] svg { min-width: 560px; max-height: none; }
+  .antenna-diagram > [data-out="diagram"] { padding-top: 30px; }
+  .antenna-diagram [data-out="diagram"] svg { max-height: none; }
 }
 .current-toggle {
   position: absolute; z-index: 1; top: 10px; left: 10px; padding: 4px 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
@@ -379,7 +378,7 @@ button.secondary:hover { border-color: var(--accent); }
 .polar-cursor { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 3 3; }
 .polar-dot { fill: var(--warning); stroke: var(--card); stroke-width: 1.5; }
 .polar-read { fill: var(--text); font: 600 10px/1 var(--mono); }
-@media (max-width: 420px) { .polar-charts { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 420px) { .polar { padding: 6px; } .polar figcaption { font-size: 11px; } }
 /* The cut sheet and the trim helper in the right pane. */
 .cut-sheet th { font-size: 11px; font-weight: 600; color: var(--muted); text-align: left; padding-bottom: 4px; }
 .cut-sheet th.num { text-align: right; }
@@ -410,7 +409,6 @@ button.secondary:hover { border-color: var(--accent); }
   .print-table th, .print-table td { border-bottom: 1px solid #ccc; padding: 6px 4px; text-align: left; }
   .print-foot { color: #666; font-size: 9pt; margin-top: 18px; }
 }
-.lb-stage .pattern-note { margin: 0; text-align: center; }
 /* The 3D pattern: a canvas you can turn, with its color key under it. */
 .pattern3d { position: relative; background: var(--card-2); border-radius: 10px; padding: 8px; }
 /* Waves on or off, top right of the 3D view. */
@@ -1826,3 +1824,22 @@ main:has(.map-first) { max-width: none; }
 .flow-row-edit .input-unit input { width: 0; flex: 1; min-width: 3.5em; }
 .flow-row-edit .input-unit select { width: auto; flex: none; }
 .flow-arrow { color: var(--muted); }
+
+/* Antenna: on narrower screens the settings come first, then the drawing and pattern, then the cut sheet. */
+@media (max-width: 1099px) {
+  .antenna-length .lb-map { order: 0; height: auto; min-height: 0; overflow: visible; }
+}
+/* The pattern card: 2D charts or the 3D view, picked with a switch. */
+.pattern-card { display: flex; flex-direction: column; gap: 8px; }
+.pattern-card[hidden] { display: none; }
+.pattern-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pattern-head h3 { margin: 0; font-size: 14px; }
+.pattern-head .view-switch { position: relative; display: inline-flex; flex-direction: row; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; user-select: none; }
+.view-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.switch-track { position: relative; width: 40px; height: 22px; border-radius: 11px; background: var(--card-2); border: 1px solid var(--border); transition: background .15s, border-color .15s; }
+.switch-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--text-2); transition: transform .15s; }
+.view-switch input:checked + .switch-track { background: var(--accent); border-color: var(--accent); }
+.view-switch input:checked + .switch-track::after { transform: translateX(18px); background: #fff; }
+.view-switch input:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+.view-switch:not(:has(input:checked)) .sw-2d, .view-switch:has(input:checked) .sw-3d { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .switch-track, .switch-track::after { transition: none; } }

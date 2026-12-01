@@ -15,6 +15,10 @@ import { formatFeetInches, frequencyUnits, toHz, asFrequencyUnit } from "../lib/
 const STORAGE_KEY = "rf-toolkit:antenna-length";
 /** Whether the current overlay on the drawing is on, remembered apart from the inputs. */
 const CURRENT_KEY = "rf-toolkit:antenna-current";
+/** Whether the pattern shows in 3D (otherwise the 2D charts), remembered apart from the inputs. */
+const VIEW_KEY = "rf-toolkit:antenna-view";
+/** Below this stage width the drawing switches to its narrow layout, so it fits a phone without scrolling. */
+const NARROW_STAGE = 560;
 
 /** How each design stands in the 3D pattern view. */
 const ANTENNA_POSE: Record<string, PatternScene["antenna"]> = {
@@ -71,9 +75,14 @@ const template = `
       <button type="button" class="current-toggle" data-action="current" aria-pressed="true" title="Show where the current along the wire is strongest">Current</button>
       <div data-out="diagram"></div>
     </div>
-    <div data-out="patterns"></div>
-    <div data-out="polar"></div>
-    <p class="note pattern-note" data-out="patternNote">Idealized patterns: free space, or perfect ground for verticals with radials. Drag the 3D view to turn it.</p>
+    <section class="pattern-card" data-out="patternCard">
+      <div class="pattern-head">
+        <h3>Pattern</h3>
+        <label class="view-switch"><span class="sw-2d">2D</span><input type="checkbox" role="switch" data-out="view3d" aria-label="Show the pattern in 3D" /><span class="switch-track"></span><span class="sw-3d">3D</span></label>
+      </div>
+      <div data-out="patterns"></div>
+      <div data-out="polar"></div>
+    </section>
   </div>
 
   <aside class="results lb-right">
@@ -86,7 +95,6 @@ const template = `
         <thead><tr><th>Part</th><th class="num">Final</th><th class="num">Cut</th></tr></thead>
         <tbody data-out="cutSheet"></tbody>
       </table>
-      <p class="note cut-note">Cut tuned parts ${Math.round(CUT_ALLOWANCE * 100)}% long, then trim to tune. Exact parts have no Cut figure.</p>
       <div class="cut-actions">
         <button type="button" class="secondary" data-action="copy">${rfIcon("file")}Copy</button>
         <button type="button" class="secondary" data-action="print">${rfIcon("download")}Print</button>
@@ -114,7 +122,6 @@ const template = `
           <tr><td>Feed point</td><td class="feed" data-out="feed"></td></tr>
         </tbody>
       </table>
-      <ul class="notes" data-out="notes"></ul>
     </section>
   </aside>
   </div>
@@ -215,8 +222,46 @@ export const antennaLengthCalculator: Calculator = {
       }
     });
 
+    // The pattern: 2D charts unless the switch is on, remembered.
+    const view3d = out("view3d") as HTMLInputElement;
+    try {
+      view3d.checked = localStorage.getItem(VIEW_KEY) === "3d";
+    } catch {
+      // Storage blocked: start in 2D.
+    }
+    let lastPattern: { field: NonNullable<ReturnType<typeof pattern3d>>; pose: PatternScene["antenna"] } | undefined;
+    // Shows the last pattern in the chosen view; the other view is emptied so its animation stops.
+    const showPattern = () => {
+      const on = view3d.checked;
+      out("patternCard").hidden = !lastPattern;
+      pattern.show(on && lastPattern ? { field: lastPattern.field, antenna: lastPattern.pose } : undefined);
+      polar.show(!on && lastPattern ? lastPattern.field : undefined, {
+        ground: lastPattern?.pose === "ground",
+        horizontalWire: lastPattern?.pose === "horizontal" || lastPattern?.pose === "loop",
+      });
+    };
+    view3d.addEventListener("change", (e) => {
+      e.stopPropagation();
+      try {
+        localStorage.setItem(VIEW_KEY, view3d.checked ? "3d" : "2d");
+      } catch {
+        // Storage blocked: the choice lasts until the page closes.
+      }
+      showPattern();
+    });
+
     // What the copy and print buttons use: the last good design, frequency and lengths.
     let sheet: { title: string; lengths: ElementLength[]; feed: string; svg: string } | undefined;
+
+    // Whether the stage is phone-narrow, and whether the drawing was last drawn that way.
+    const isNarrow = () => {
+      const w = form.querySelector<HTMLElement>(".lb-stage")!.clientWidth;
+      return w > 0 && w < NARROW_STAGE;
+    };
+    let narrow = false;
+    new ResizeObserver(() => {
+      if (isNarrow() !== narrow) update();
+    }).observe(form.querySelector<HTMLElement>(".lb-stage")!);
 
     // Reads the inputs, saves them, and redraws every result, or shows what to fix when an input isn't usable.
     const update = () => {
@@ -258,23 +303,22 @@ export const antennaLengthCalculator: Calculator = {
         out("trim").replaceChildren();
         out("diagram").replaceChildren();
         out("diagramWrap").hidden = true;
-        pattern.show(undefined);
-        polar.show(undefined);
-        out("patternNote").hidden = true;
+        lastPattern = undefined;
+        showPattern();
         out("lambda").textContent = "—";
         return;
       }
 
       const lengths = elementLengths(design, freqHz, factor);
+      // The print sheet always gets the full-width drawing; the page gets the narrow one on a phone.
       const svg = drawAntenna(design.id, lengths);
+      narrow = isNarrow();
       out("diagramWrap").hidden = !svg;
-      out("diagram").innerHTML = svg;
-      // The patterns in 3D and as flat charts; a coax stub has none.
+      out("diagram").innerHTML = narrow ? drawAntenna(design.id, lengths, 440) : svg;
+      // The pattern, as flat charts or in 3D; a coax stub has none.
       const shape = pattern3d(design.id);
-      const pose = ANTENNA_POSE[design.id] ?? "horizontal";
-      pattern.show(shape ? { field: shape, antenna: pose } : undefined);
-      polar.show(shape, { ground: pose === "ground", horizontalWire: pose === "horizontal" || pose === "loop" });
-      out("patternNote").hidden = !shape;
+      lastPattern = shape ? { field: shape, pose: ANTENNA_POSE[design.id] ?? "horizontal" } : undefined;
+      showPattern();
 
       // The cut sheet: one row per part, final length and the length to cut.
       out("cutSheet").replaceChildren(
@@ -282,7 +326,6 @@ export const antennaLengthCalculator: Calculator = {
           const tr = make("tr", "");
           tr.dataset.el = String(i);
           const name = make("td", "cut-part", partName(e));
-          if (e.note) name.append(make("span", "cut-sub", e.note));
           const final = make("td", "num mono", formatFeetInches(e.lengthM));
           final.append(make("span", "cut-sub", metric(e.lengthM)));
           const cut = make("td", "num mono", e.tuned ? formatFeetInches(cutLength(e)) : "—");
@@ -296,7 +339,7 @@ export const antennaLengthCalculator: Calculator = {
       const measuredHz = toHz(Number.parseFloat(field("trimFreq").value), unit);
       const tuned = lengths.filter((e) => e.tuned && !e.sum);
       if (!(measuredHz > 0)) {
-        out("trim").replaceChildren(make("li", "trim-hint", "After cutting to the Cut lengths, enter where the SWR is lowest to see how much to trim."));
+        out("trim").replaceChildren(make("li", "trim-hint", "Enter where the SWR is lowest to see how much to trim."));
       } else if (Math.abs(measuredHz / freqHz - 1) > 0.3) {
         out("trim").replaceChildren(make("li", "trim-hint", `That's far from ${field("freq").value} ${unit}. Check the band, or the analyzer's span.`));
       } else {
@@ -312,14 +355,12 @@ export const antennaLengthCalculator: Calculator = {
             );
             return li;
           }),
-          make("li", "trim-hint", "Go a little less than this, measure again, and repeat."),
         );
       }
 
       const lambda = wavelengthM(freqHz);
       out("lambda").textContent = `${formatFeetInches(lambda)} · ${metric(lambda)}`;
       out("feed").textContent = design.feed;
-      out("notes").replaceChildren(...design.notes.map((n) => make("li", "", n)));
       sheet = { title: `${design.name} · ${field("freq").value} ${unit}`, lengths, feed: design.feed, svg };
     };
 
@@ -371,7 +412,7 @@ export const antennaLengthCalculator: Calculator = {
         tr.append(make("td", "", partName(e)), make("td", "", both(e.lengthM)), make("td", "", e.tuned ? both(cutLength(e)) : "Exact"));
         table.append(tr);
       }
-      page.append(table, make("p", "", `Feed: ${sheet.feed}`), make("p", "", "Cut tuned parts long, measure where the SWR is lowest, and trim a little at a time."), make("p", "print-foot", "RF Toolkit"));
+      page.append(table, make("p", "", `Feed: ${sheet.feed}`), make("p", "print-foot", "RF Toolkit"));
       document.body.append(page);
       // The sheet goes once printing is done (or cancelled).
       window.addEventListener("afterprint", () => page.remove(), { once: true });

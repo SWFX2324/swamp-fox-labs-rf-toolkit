@@ -24,7 +24,6 @@ export interface ElementSpec {
   position?: boolean;
   /** True for a row that adds up other parts (a dipole's total), so trimming advice leaves it out. */
   sum?: boolean;
-  note?: string;
 }
 
 export interface AntennaDesign {
@@ -35,7 +34,6 @@ export interface AntennaDesign {
   elements: ElementSpec[];
   /** Typical feed-point impedance and how to match it. */
   feed: string;
-  notes: string[];
 }
 
 export const designs: AntennaDesign[] = [
@@ -49,7 +47,6 @@ export const designs: AntennaDesign[] = [
       { name: "Total length", fraction: 0.5, sum: true },
     ],
     feed: "About 50–75 Ω (73 Ω in free space). Feed with 50 Ω coax through a 1:1 choke or balun.",
-    notes: ["Raising or lowering the ends into an inverted V lowers the impedance closer to 50 Ω."],
   },
   {
     id: "invertedv",
@@ -63,16 +60,9 @@ export const designs: AntennaDesign[] = [
         name: "Span between the ends",
         fraction: 0.5 * Math.SQRT1_2,
         position: true,
-        note: "With a 90° angle at the top; where the end ropes tie off",
       },
     ],
     feed: "About 50 Ω with a 90–120° angle at the top. Feed with 50 Ω coax through a 1:1 choke or balun.",
-    notes: [
-      "A half-wave dipole hung from one support at the center, with the legs sloping down.",
-      "Ends close to the ground lower the resonance, so it often trims a little shorter than a flat dipole.",
-      "Radiates more evenly all round than a flat dipole, with less of a dip off the wire ends.",
-      "Keep the ends out of reach: they carry high voltage when you transmit.",
-    ],
   },
   {
     id: "fullwave",
@@ -84,10 +74,6 @@ export const designs: AntennaDesign[] = [
       { name: "Total length", fraction: 1, sum: true },
     ],
     feed: "Several thousand ohms at the center, not 50 Ω. Feed with ladder line to a tuner, or a quarter-wave matching section.",
-    notes: [
-      "The pattern splits into two main lobes broadside to the wire, with about 1.8 dB more gain than a half-wave dipole.",
-      "Stretching each leg to 0.64 λ makes an extended double Zepp, with a little more gain and an easier feed impedance.",
-    ],
   },
   {
     id: "efhw",
@@ -99,10 +85,6 @@ export const designs: AntennaDesign[] = [
       { name: "Counterpoise (typical)", fraction: 0.05, scaled: false },
     ],
     feed: "2,000–5,000 Ω at the end. Needs a 49:1 or 64:1 transformer (unun).",
-    notes: [
-      "Many builds use the coax shield as the counterpoise; a short wire like this one is a common starting point.",
-      "A half-wave on one band is also resonant on its even harmonics, which is why EFHWs work multiband.",
-    ],
   },
   {
     id: "sloper-terminated",
@@ -110,16 +92,10 @@ export const designs: AntennaDesign[] = [
     factorLabel: "Shortening factor",
     defaultFactor: 1,
     elements: [
-      { name: "Wire", fraction: 1, scaled: false, note: "One wavelength or more; longer narrows the beam and adds gain" },
-      { name: "Counterpoise at the radio", fraction: 0.25, scaled: false, note: "Laid on the ground under the low end" },
+      { name: "Wire", fraction: 1, scaled: false },
+      { name: "Counterpoise at the radio", fraction: 0.25, scaled: false },
     ],
-    feed: "About 400–600 Ω, nearly the same across a wide band. Feed through a tuner or a 9:1 unun to coax.",
-    notes: [
-      "The high end ties to a tree or mast through a resistor of about 600 Ω, with a wire from the resistor down to a ground stake.",
-      "Use a non-inductive resistor rated for at least half your transmit power: much of the power ends up heating it.",
-      "Signal goes mostly along the wire toward the high end. Point it at the station you want to reach.",
-      "Slope it about 30–45°. Length isn't critical, so there's nothing to trim.",
-    ],
+    feed: "About 400–600 Ω across a wide band; feed through a tuner or a 9:1 unun. The high end goes through a 600 Ω non-inductive resistor, rated for half your power, to a ground stake.",
   },
   {
     id: "sloper-tuner",
@@ -127,16 +103,10 @@ export const designs: AntennaDesign[] = [
     factorLabel: "Shortening factor",
     defaultFactor: 1,
     elements: [
-      { name: "Wire", fraction: 1, scaled: false, note: "One wavelength; the tuner takes up the difference" },
-      { name: "Counterpoise at the radio", fraction: 0.25, scaled: false, note: "Laid on the ground under the low end" },
+      { name: "Wire", fraction: 1, scaled: false },
+      { name: "Counterpoise at the radio", fraction: 0.25, scaled: false },
     ],
     feed: "High and changing with frequency at the fed end. Feed through a tuner at the wire, or a 9:1 unun to coax and a tuner.",
-    notes: [
-      "The high end ties to a tree or mast through an insulator; the low end comes down to the tuner by the radio.",
-      "Radiates in four lobes at about 55° from the wire, two each way, not toward one end.",
-      "Near whole multiples of a half wave the fed end is thousands of ohms, which many tuners can't match. If yours won't, add or take off about a tenth of the wire.",
-      "Slope it about 30–45°. The counterpoise matters: without it the coax shield and the radio become part of the antenna.",
-    ],
   },
   {
     id: "groundplane",
@@ -148,7 +118,6 @@ export const designs: AntennaDesign[] = [
       { name: "Radials", fraction: 0.25, count: 4, scaled: false },
     ],
     feed: "About 36 Ω with flat radials, close to 50 Ω with radials drooped 30–45°.",
-    notes: ["Radials are cut to a full quarter wave (246/f ft), about 5% longer than the radiator."],
   },
   {
     id: "jungle292",
@@ -160,11 +129,6 @@ export const designs: AntennaDesign[] = [
       { name: "Radials", fraction: 0.25, count: 3, scaled: false },
     ],
     feed: "About 50 Ω with the radials drooped about 45°. Coax center to the radiator, shield to all three radials.",
-    notes: [
-      "A wire ground plane hung from a tree limb or pole: rope to an insulator at the top, the radiator down to the feed, and three radials sloping out and down.",
-      "Space the radials evenly, about 120° apart, and tie each off with rope through an insulator.",
-      "Hang it as high as you can, clear of brush. Run the coax away from the radials.",
-    ],
   },
   {
     id: "fiveeighths",
@@ -176,7 +140,6 @@ export const designs: AntennaDesign[] = [
       { name: "Radials", fraction: 0.25, count: 4, scaled: false },
     ],
     feed: "Not 50 Ω on its own. Needs a base matching coil or network.",
-    notes: ["Gives about 3 dB more gain toward the horizon than a quarter wave."],
   },
   {
     id: "loop",
@@ -189,7 +152,6 @@ export const designs: AntennaDesign[] = [
       { name: "Each side (triangle / delta)", fraction: 1 / 3, count: 3 },
     ],
     feed: "About 100–120 Ω. Use a 2:1 balun, or a quarter-wave section of 75 Ω coax.",
-    notes: ["Loops resonate slightly longer than a wavelength, hence a factor above 1."],
   },
   {
     id: "jpole",
@@ -197,12 +159,11 @@ export const designs: AntennaDesign[] = [
     factorLabel: "Shortening factor",
     defaultFactor: 0.95,
     elements: [
-      { name: "Long element", fraction: 0.75, note: "Half-wave radiator on top of the stub" },
+      { name: "Long element", fraction: 0.75 },
       { name: "Short element (stub)", fraction: 0.25 },
-      { name: "Feed tap from the bottom", fraction: 0.02, note: "Starting point; slide it for lowest SWR", position: true },
+      { name: "Feed tap from the bottom", fraction: 0.02, position: true },
     ],
     feed: "Matched to 50 Ω by where the coax taps onto the stub.",
-    notes: ["Keep the gap between the elements small, about 1–2 inches on 2 m and 70 cm."],
   },
   {
     id: "coaxstub",
@@ -214,10 +175,6 @@ export const designs: AntennaDesign[] = [
       { name: "Half wave", fraction: 0.5 },
     ],
     feed: "Cut coax for matching sections, phasing lines and band-stop stubs.",
-    notes: [
-      "Pick the cable to fill in its velocity factor; the length is the electrical length inside the coax.",
-      "Measure from the connector's reference plane, and check with an antenna analyzer if you have one.",
-    ],
   },
 ];
 
@@ -230,7 +187,6 @@ export interface ElementLength {
   name: string;
   count: number;
   lengthM: number;
-  note?: string;
   /**
    * True for a part that sets the resonance, so it's cut long and trimmed to
    * tune. Radials, counterpoises and positions are cut to length once.
@@ -270,7 +226,6 @@ export function elementLengths(design: AntennaDesign, freqHz: number, factor: nu
     name: e.name,
     count: e.count ?? 1,
     lengthM: e.fraction * lambda * (e.scaled === false ? 1 : factor),
-    note: e.note,
     tuned: e.scaled !== false && !e.position,
     sum: !!e.sum,
   }));
