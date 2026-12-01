@@ -10,6 +10,7 @@ import { pattern3d } from "../lib/antennaPattern";
 import { type PatternScene, createPattern3d } from "./pattern3dView";
 import { PANE_ICONS, bandButtons, fitStage, moveModeBar } from "./mapFirst";
 import { rfIcon } from "../ui/rfIcons";
+import { printPreview } from "./printPreview";
 import { formatFeetInches, frequencyUnits, toHz, asFrequencyUnit } from "../lib/units";
 
 const STORAGE_KEY = "rf-toolkit:antenna-length";
@@ -394,11 +395,10 @@ export const antennaLengthCalculator: Calculator = {
         status.textContent = "Couldn't copy in this browser.";
       }
     });
-    // Print: a one-page sheet with the drawing and the lengths, shown only to the printer.
+    // Print: a one-page sheet with the drawing and the lengths, shown in a print preview first.
     form.querySelector('[data-action="print"]')!.addEventListener("click", () => {
       if (!sheet) return;
-      document.querySelector(".print-sheet")?.remove();
-      const page = make("div", "print-sheet");
+      const page = make("div", "");
       page.append(make("h1", "", sheet.title));
       const drawing = make("div", "antenna-diagram no-current");
       drawing.innerHTML = sheet.svg;
@@ -413,10 +413,7 @@ export const antennaLengthCalculator: Calculator = {
         table.append(tr);
       }
       page.append(table, make("p", "", `Feed: ${sheet.feed}`), make("p", "print-foot", "RF Toolkit"));
-      document.body.append(page);
-      // The sheet goes once printing is done (or cancelled).
-      window.addEventListener("afterprint", () => page.remove(), { once: true });
-      window.print();
+      printPreview(sheet.title, [page]);
     });
 
     // Switching design or cable resets the factor to the matching default.

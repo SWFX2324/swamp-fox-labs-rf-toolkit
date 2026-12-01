@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.5",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "Print preview: antenna cut sheets and plan site sheets show as paper pages first, then Print."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.4",
       "date": "2026-12-01",
       "notes": {

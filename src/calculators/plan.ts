@@ -42,6 +42,7 @@ import { CUT_ALLOWANCE, type ElementLength, cutLength, designs } from "../lib/an
 import { RX_MIN_W, RX_SHARE, TX_EFFICIENCY, hoursText, siteSheet } from "../lib/siteSheet";
 import { formatFeetInches } from "../lib/units";
 import { cositeHits, radioLetter } from "../lib/intermod";
+import { printPreview } from "./printPreview";
 import {
   MAX_MEMBERS,
   MAX_NETS,
@@ -612,12 +613,10 @@ export const planCalculator: Calculator = {
     });
     for (const type of ["input", "change"]) out("sheets").addEventListener(type, (e) => e.stopPropagation());
 
-    // Print: one page per site, with its radios, battery and antenna cuts, shown only to the printer.
+    // Print: one page per site, with its radios, battery and antenna cuts, shown in a print preview first.
     form.querySelector('[data-action="printSheets"]')!.addEventListener("click", () => {
       if (!plan.sites.length) return;
-      document.querySelector(".print-sheet")?.remove();
       const page = document.createElement("div");
-      page.className = "print-sheet plan-print";
       page.innerHTML = plan.sites
         .map((s) => {
           const sh = siteSheet(plan, s.id);
@@ -644,9 +643,7 @@ export const planCalculator: Calculator = {
           </section>`;
         })
         .join("");
-      document.body.append(page);
-      window.addEventListener("afterprint", () => page.remove(), { once: true });
-      window.print();
+      printPreview("Site sheets", [...page.querySelectorAll<HTMLElement>(".plan-print-site")]);
     });
 
     // ---- Share ----
