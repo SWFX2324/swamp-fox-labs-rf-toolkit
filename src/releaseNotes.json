@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "2026.11.30.7",
+      "date": "2026-11-30",
+      "notes": {
+        "feature": [
+          "Ready check: one page that says whether you can go offline. It checks the app, a waiting update, whether saved maps are kept, and the exact terrain (and land cover on Auto) your Link, Coverage and Mesh plans need.",
+          "A Not ready flag in the top bar when something your plans need offline is missing; tap it to open the Ready check."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.11.30.6",
       "date": "2026-11-30",
       "notes": {

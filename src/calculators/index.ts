@@ -6,6 +6,7 @@ import { coverageCalculator } from "./coverage";
 import { linkBudgetCalculator } from "./linkBudget";
 import { meshCalculator } from "./mesh";
 import { powerPlanCalculator } from "./powerPlan";
+import { readyCheckCalculator } from "./readyCheck";
 import { satLinkCalculator } from "./satLink";
 import { satPointingCalculator } from "./satPointing";
 import { settingsCalculator } from "./settings";
@@ -33,6 +34,7 @@ export const calculators: Calculator[] = [
   coaxLossCalculator,
   powerPlanCalculator,
   converterCalculator,
+  readyCheckCalculator,
   settingsCalculator,
   aboutCalculator,
 ];

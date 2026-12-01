@@ -14,8 +14,8 @@ import coaxArt from "../assets/tool-icons/coax.webp";
 import powerArt from "../assets/tool-icons/powerPlan.webp";
 import converterArt from "../assets/tool-icons/unitConverter.webp";
 
-/** Each tool's card: its picture and a line on what it's for. */
-const CARDS: Record<string, { icon: string; blurb: string }> = {
+/** Each tool's card: its picture (or a drawn icon) and a line on what it's for. */
+const CARDS: Record<string, { icon?: string; svg?: string; blurb: string }> = {
   link: { icon: linkArt, blurb: "Check whether two radios can reach each other over real terrain, and find a relay spot when they can't." },
   coverage: { icon: coverageArt, blurb: "Map the area one site, or up to five, can reach and be heard from." },
   mesh: { icon: meshArt, blurb: "Place up to 10 nodes and see which links hold and whether the mesh stays connected." },
@@ -25,6 +25,7 @@ const CARDS: Record<string, { icon: string; blurb: string }> = {
   satlink: { icon: satLinkArt, blurb: "Uplink and downlink budget for a satellite terminal, and the margin it leaves." },
   power: { icon: powerArt, blurb: "Add up your equipment's power draw and size a generator to carry it." },
   convert: { icon: converterArt, blurb: "Convert watts and dBm, SWR and return loss, dBi and dBd, and decibel ratios." },
+  ready: { svg: rfIcon("shield"), blurb: "Check that the app, maps and terrain your plans need are saved before you lose signal." },
 };
 
 const ARROW = rfIcon("chevronRight");
@@ -34,6 +35,7 @@ const GROUPS: [title: string, ids: string[]][] = [
   ["Map planning", ["link", "coverage", "mesh"]],
   ["Antennas and satellite", ["antenna", "satlink", "sat"]],
   ["Station", ["coax", "power", "convert"]],
+  ["Field", ["ready"]],
 ];
 
 /** The home page: the banner, then a card for each tool in its group, with its picture, name and a one-line description. */
@@ -48,7 +50,7 @@ export function renderHome(): HTMLElement {
   // One tool's card.
   const card = (c: (typeof tools)[number]) => `
         <a class="tool-card" href="#${c.id}">
-          <img class="tool-art" src="${CARDS[c.id].icon}" width="64" height="64" alt="" decoding="async" />
+          ${CARDS[c.id].icon ? `<img class="tool-art" src="${CARDS[c.id].icon}" width="64" height="64" alt="" decoding="async" />` : `<span class="tool-art tool-art-icon">${CARDS[c.id].svg}</span>`}
           <span class="tool-text">
             <span class="tool-title">${c.title}</span>
             <span class="tool-blurb">${CARDS[c.id].blurb}</span>

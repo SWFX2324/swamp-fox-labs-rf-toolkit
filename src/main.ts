@@ -9,6 +9,7 @@ import { THEME_EVENT, isDarkTheme } from "./calculators/theme";
 import { type CoordFormat, getCoordFormat, setCoordFormat } from "./lib/coords";
 import { COORD_EVENT } from "./calculators/settings";
 import { startSky } from "./calculators/skyTheme";
+import { startReadyFlag } from "./calculators/readyFlag";
 
 // The pictures' sky: morning, afternoon or night, by the clock unless Settings picks one.
 startSky();
@@ -127,3 +128,6 @@ new MutationObserver((records) => {
 
 window.addEventListener("hashchange", show);
 show();
+
+// The top bar's "Not ready" flag, when something the plans need offline is missing.
+startReadyFlag();

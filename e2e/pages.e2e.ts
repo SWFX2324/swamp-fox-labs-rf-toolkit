@@ -19,6 +19,7 @@ const PAGES: [hash: string, name: string, shows: string][] = [
   ["coax", "Coaxial Attenuation Planning Tool", '[data-out="compare"] tr'],
   ["power", "Power Requirements Planning Tool", '[data-out="items"] .power-item'],
   ["convert", "Unit of Measure Conversion Tool", ".converter .card"],
+  ["ready", "Ready Check", ".ready-verdict:not(:empty)"],
   ["settings", "Settings", '[data-out="summary"] .tile'],
   ["about", "About", ".about-section"],
 ];
