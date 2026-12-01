@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.9",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [],
+        "fix": [],
+        "security": [],
+        "dependencies": [
+          "terser 5.51.4, a build tool, for a source map advisory."
+        ]
+      }
+    },
+    {
       "version": "2026.12.1.8",
       "date": "2026-12-01",
       "notes": {
