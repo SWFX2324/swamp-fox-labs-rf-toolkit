@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.6",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "New tool icons on the home page: one matching set for all 13 tools, in light and dark."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.5",
       "date": "2026-12-01",
       "notes": {

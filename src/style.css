@@ -1892,8 +1892,19 @@ main:has(.map-first) { max-width: none; }
   .ready-row { grid-template-columns: 26px minmax(0, 1fr); }
   .ready-go { grid-column: 2; justify-self: start; }
 }
-.tool-art-icon { display: grid; place-items: center; border-radius: 14px; background: color-mix(in srgb, var(--accent) 14%, var(--card-2)); color: var(--accent); }
+.tool-art-icon {
+  display: grid; place-items: center; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border));
+  background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 20%, var(--card-2)), var(--card-2) 75%); color: var(--accent);
+}
 .tool-art-icon .rf-icon { width: 55%; height: 55%; }
+/* Tool pictures (ui/toolArt.ts): gear in neutral ink, signals in the accent. */
+.ta { width: 78%; height: 78%; fill: none; stroke: var(--text-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ta .a { stroke: var(--accent); }
+.ta .f { fill: color-mix(in srgb, var(--accent) 24%, var(--card-2)); }
+.ta .g { fill: color-mix(in srgb, var(--text) 10%, transparent); stroke: color-mix(in srgb, var(--text) 30%, transparent); }
+.ta .o { stroke: color-mix(in srgb, var(--text-2) 50%, transparent); stroke-width: 1.5; }
+.ta .d { fill: var(--accent); stroke: none; }
+.ta .t { stroke-dasharray: 3 3.5; }
 /* The top bar's Not ready flag */
 .ready-flag { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--warning); color: var(--warning); background: color-mix(in srgb, var(--warning) 12%, transparent); font-size: 13px; font-weight: 600; text-decoration: none; }
 .ready-flag .rf-icon { width: 17px; height: 17px; }
