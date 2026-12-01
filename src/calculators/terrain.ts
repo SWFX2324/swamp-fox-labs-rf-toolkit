@@ -12,6 +12,7 @@ import { type RelaySurface, hopMarginDb, topCandidates } from "../lib/relay";
 import { type RelayFinderInputs, findRelay, surfaceImage } from "./relayFinder";
 import { type ExportPoint, buildKml, buildZip } from "../lib/export";
 import { IMPORT_ACCEPT, NO_POINTS, SHARE_ICONS, downloadFile } from "./planBar";
+import { scanPlanQr, showPlanQr } from "./qrShare";
 import { MAX_IMPORT_BYTES, buildDataPackage, importPoints } from "../lib/tak";
 import { drawLinkLine, linkLegend } from "./linkLine";
 import { type LinkQuality, linkLineLabels, linkLineStyle } from "../lib/linkLines";
@@ -184,10 +185,12 @@ const template = `
       <button type="button" class="share-choice" data-t="exportTak">${SHARE_ICONS.tak}TAK</button>
       <button type="button" class="share-choice" data-t="exportKmz">${SHARE_ICONS.earth}Google Earth</button>
       <button type="button" class="share-choice" data-t="sendLink">${SHARE_ICONS.link}Send link</button>
+      <button type="button" class="share-choice" data-t="qr">${SHARE_ICONS.qr}QR code</button>
     </div>
     <h3 class="share-head">Import</h3>
     <div class="share-grid">
       <button type="button" class="share-choice" data-t="import" title="KML, KMZ, CoT or a TAK data package">${SHARE_ICONS.file}From file</button>
+      <button type="button" class="share-choice" data-t="scan">${SHARE_ICONS.scan}Scan QR</button>
     </div>
     <input type="file" data-t="file" accept="${IMPORT_ACCEPT}" hidden />
     <h3 class="share-head">Saved paths</h3>
@@ -967,6 +970,16 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
       setStatus("Couldn't copy the link automatically in this browser.", true);
     }
   });
+
+  // Phone to phone, no internet: the path as a code to scan, or the camera to read one.
+  el("qr").addEventListener("click", () => {
+    if (!tx || !rx) {
+      setStatus("Drop both pins before making a QR code.", true);
+      return;
+    }
+    void showPlanQr(hooks.shareUrl());
+  });
+  el("scan").addEventListener("click", () => void scanPlanQr());
 
   // Words joined as "a, b and c".
   const listWords = (w: string[]) => (w.length < 2 ? w.join("") : `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}`);

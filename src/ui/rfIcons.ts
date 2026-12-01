@@ -50,6 +50,8 @@ const glyphs = {
   globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17m-8.5-8.5c-4.5 4.5-4.5 12.5 0 17m0-17c4.5 4.5 4.5 12.5 0 17"/>',
   link: '<path d="m10 8 2.5-2.5a4 4 0 0 1 5.7 5.7l-2.5 2.5m-1.7 2.3-2.5 2.5a4 4 0 0 1-5.7-5.7l2.5-2.5m.8 4.6 5.8-5.8"/>',
   close: '<path d="m6.5 6.5 11 11m0-11-11 11"/>',
+  qr: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 20h1M20 14v1"/>',
+  camera: '<path d="M4 8.5h3.2L9 6h6l1.8 2.5H20V18H4z"/><circle cx="12" cy="13" r="3.2"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="8" r="1.15" fill="currentColor" stroke="none"/>',
   check: '<path d="m5.5 12 4.2 4.2 8.8-9"/>',
   arrowDown: '<path d="M12 4.5v15m-5-5 5 5 5-5"/>',

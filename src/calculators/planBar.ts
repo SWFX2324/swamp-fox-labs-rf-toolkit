@@ -10,6 +10,7 @@ import type { ExportPoint } from "../lib/export";
 import { fileName } from "../lib/export";
 import { type Plan, createPlanStore, decodePlan, encodePlan, planFromHash } from "../lib/plans";
 import { type ImportedPoint, type PackageFile, MAX_IMPORT_BYTES, buildDataPackage, importPoints } from "../lib/tak";
+import { scanPlanQr, showPlanQr } from "./qrShare";
 
 const storage = {
   // Reads a stored value, or nothing when storage is blocked.
@@ -57,6 +58,8 @@ export const SHARE_ICONS = {
   earth: rfIcon("globe"),
   file: rfIcon("file"),
   link: rfIcon("link"),
+  qr: rfIcon("qr"),
+  scan: rfIcon("camera"),
 };
 
 /** What the file picker for Import takes. */
@@ -97,10 +100,12 @@ export function createPlanCard(o: PlanCardOptions): HTMLElement {
       <button type="button" class="share-choice" data-p="tak">${SHARE_ICONS.tak}TAK</button>
       <button type="button" class="share-choice" data-p="kmz">${SHARE_ICONS.earth}Google Earth</button>
       <button type="button" class="share-choice" data-p="link">${SHARE_ICONS.link}Send link</button>
+      <button type="button" class="share-choice" data-p="qr">${SHARE_ICONS.qr}QR code</button>
     </div>
     <h3 class="share-head">Import</h3>
     <div class="share-grid">
       <button type="button" class="share-choice" data-p="import" title="KML, KMZ, CoT or a TAK data package">${SHARE_ICONS.file}From file</button>
+      <button type="button" class="share-choice" data-p="scan">${SHARE_ICONS.scan}Scan QR</button>
     </div>
     <input type="file" data-p="file" accept="${IMPORT_ACCEPT}" hidden />
     <h3 class="share-head">Saved plans</h3>
@@ -208,6 +213,9 @@ export function createPlanCard(o: PlanCardOptions): HTMLElement {
       status("Couldn't copy the link automatically in this browser.");
     }
   });
+  // Phone to phone, no internet: the plan as a code to scan, or the camera to read one.
+  el("qr").addEventListener("click", () => void showPlanQr(`${location.origin}${location.pathname}#${o.toolId}?plan=${encodePlan(o.getPlan())}`));
+  el("scan").addEventListener("click", () => void scanPlanQr());
   const fileInput = el<HTMLInputElement>("file");
   el("import").addEventListener("click", () => {
     fileInput.value = "";

@@ -10,6 +10,7 @@ import { type CoordFormat, getCoordFormat, setCoordFormat } from "./lib/coords";
 import { COORD_EVENT } from "./calculators/settings";
 import { startSky } from "./calculators/skyTheme";
 import { startReadyFlag } from "./calculators/readyFlag";
+import { expandShareHash } from "./lib/planCompress";
 
 // The pictures' sky: morning, afternoon or night, by the clock unless Settings picks one.
 startSky();
@@ -45,6 +46,12 @@ const toolName = document.querySelector<HTMLElement>("#toolName")!;
  * header and the tab title to match. Runs on load and whenever the address changes.
  */
 function show(): void {
+  // A QR code's link carries the plan deflated ("#mesh?pz=…"): expand it to a
+  // normal share link, which brings show() back with the plan to open.
+  if (/^#[a-z]+\?pz=/.test(location.hash)) {
+    void expandShareHash(location.hash).then((hash) => location.replace(hash ?? location.hash.split("?")[0]));
+    return;
+  }
   // A share link looks like "#mesh?plan=…"; the page reads the plan itself.
   const id = location.hash.slice(1).split("?")[0];
   // No tool named (or one that no longer exists): the home page of tool cards.

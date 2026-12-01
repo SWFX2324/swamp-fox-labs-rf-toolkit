@@ -22,9 +22,11 @@
     "vitest": "^5.0.5"
   },
   "dependencies": {
+    "jsqr": "1.4.0",
     "leaflet": "^1.9.4",
     "maplibre-gl": "6.16.0",
-    "mgrs": "^2.2.0"
+    "mgrs": "^2.2.0",
+    "qrcode-generator": "2.0.4"
   },
   "overrides": {
     "workbox-build": {
