@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "2026.11.30.9",
+      "date": "2026-11-30",
+      "notes": {
+        "feature": [
+          "Co-site Check: list the radios at one position and see which mixing products (2nd, 3rd, 5th order), harmonics or close transmitters land on a receiver, marked Likely or Check."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.11.30.8",
       "date": "2026-11-30",
       "notes": {
