@@ -1,8 +1,8 @@
 // The Plan page: build the nets, and the sites they use, in one place. Each
 // net is a group of stations on one frequency; stations are sites, which
 // other nets can share. One map shows every site and the paths each net
-// needs; the health card checks what can be checked without running the
-// links yet: what each net is missing, the radios at each site (co-site),
+// needs; the health card judges each net with the Mesh Planner's link math
+// over terrain (see planVerdict), checks the radios at each site (co-site),
 // and whether the terrain for every path is saved for offline use.
 
 import * as L from "leaflet";
@@ -14,7 +14,19 @@ import { twoTap } from "./twoTap";
 import { loadPresets } from "./presetManager";
 import { kindWords, mhz, offWords } from "./cosite";
 import { pathsMissingTerrain } from "./readiness";
-import { getSettings } from "./settingsStore";
+import { deratedSensitivity, fallbackEnvironment, getSettings } from "./settingsStore";
+import { globalK, readModel } from "./modelFields";
+import { fetchPathElevations } from "./tileElevation";
+import { landCoverAt } from "./landCoverTiles";
+import { connectorsDb } from "../lib/appSettings";
+import { type Environment, findEnvironment, withTreeHeight } from "../lib/environment";
+import { AUTO_ENVIRONMENT } from "../lib/landCover";
+import { distanceBetweenM, samplePath } from "../lib/geo";
+import { sampleCount } from "../lib/profile";
+import { createPathStore, pathKey } from "../lib/pathStore";
+import { ladder } from "../lib/radioPresets";
+import { toMeters } from "../lib/units";
+import { DEFAULT_VOICE_KBPS, type NetVerdict, SHORT_PATH_M, type Terrain, judgeNet, netRadio } from "../lib/planVerdict";
 import { escapeHtml } from "../lib/html";
 import { rfIcon } from "../ui/rfIcons";
 import { MODES, VOICE_QUALITIES } from "../lib/modes";
@@ -33,7 +45,6 @@ import {
   loadPlan,
   modeWidthKHz,
   netPairs,
-  netProblems,
   newId,
   newNet,
   planPaths,
@@ -121,6 +132,13 @@ export const planCalculator: Calculator = {
     let clearControl: { setVisible(v: boolean): void } | undefined;
     const markers = new Map<string, L.Marker>();
     let lines: L.LayerGroup | undefined;
+    // Each net's verdict from the last health check, by net id.
+    let verdicts = new Map<string, NetVerdict>();
+
+    // Terrain for each path, by pathKey from the first site to the second as fetched.
+    const terrain = new Map<string, Terrain>();
+    const store = createPathStore(storage);
+    let loading: AbortController | undefined;
 
     const siteById = (id: string) => plan.sites.find((s) => s.id === id);
     const siteNumber = (id: string) => plan.sites.findIndex((s) => s.id === id) + 1;
@@ -148,6 +166,8 @@ export const planCalculator: Calculator = {
       const data = net.type !== "voice";
       const control = controlOf(net);
       const others = plan.sites.filter((s) => !net.members.includes(s.id));
+      const preset = data ? presets().find((p) => p.id === net.preset) : undefined;
+      const hasLadder = ladder(preset).length > 0;
       const presetOptions = presets()
         .map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === net.preset ? "selected" : ""}>${escapeHtml(p.name)}</option>`)
         .join("");
@@ -163,6 +183,10 @@ export const planCalculator: Calculator = {
             ${voice ? `<label>Mode<select data-f="mode">${VOICE_MODES.map((m) => `<option value="${m.id}" ${m.id === net.mode ? "selected" : ""}>${escapeHtml(m.name)}</option>`).join("")}</select></label>
             <label>Voice quality<select data-f="voiceQuality">${VOICE_QUALITIES.filter((q) => q.id !== "threshold").map((q) => `<option value="${q.id}" ${q.id === net.voiceQuality ? "selected" : ""}>${q.name}</option>`).join("")}</select></label>` : ""}
             ${data ? `<label class="wide">Radio preset<select data-f="preset"><option value="">None</option>${presetOptions}</select></label>` : ""}
+            <label>Power<span class="input-unit"><input data-f="power" type="number" inputmode="decimal" step="any" min="0" value="${escapeHtml(net.power)}" /><span class="unit">W</span></span></label>
+            <label>Antenna gain<span class="input-unit"><input data-f="gain" type="number" inputmode="decimal" step="any" placeholder="${getSettings().antennaGainDbi}" value="${escapeHtml(net.gain)}" /><span class="unit">dBi</span></span></label>
+            ${hasLadder ? "" : `<label>Sensitivity<span class="input-unit"><input data-f="sens" type="number" inputmode="decimal" step="any" max="0" placeholder="−110" value="${escapeHtml(net.sens)}" /><span class="unit">dBm</span></span></label>`}
+            ${net.type === "voicedata" ? `<label>Voice stream<span class="input-unit"><input data-f="voiceRate" type="number" inputmode="decimal" step="any" min="0" placeholder="${DEFAULT_VOICE_KBPS}" value="${escapeHtml(net.voiceRate)}" /><span class="unit">kbps</span></span></label>` : ""}
           </div>
           <h4 class="net-sub">Stations${net.type === "voice" ? " <span>· net control marked</span>" : ""}</h4>
           <ul class="member-list">${net.members
@@ -261,17 +285,30 @@ export const planCalculator: Calculator = {
       lines = L.layerGroup().addTo(map);
       plan.nets.forEach((net, i) => {
         const bold = net.id === activeNet;
+        const judged = new Map((verdicts.get(net.id)?.pairs ?? []).map((p) => [`${p.a}|${p.b}`, p]));
         for (const [x, y] of netPairs(net)) {
           const a = siteById(x);
           const b = siteById(y);
           if (!a || !b) continue;
-          L.polyline(
+          const p = judged.get(`${x}|${y}`);
+          // A path that won't connect is drawn thin and dotted, whatever the net type.
+          const fail = p?.state === "fail";
+          const line = L.polyline(
             [
               [a.lat, a.lon],
               [b.lat, b.lon],
             ],
-            { color: netColor(i), weight: bold ? 4 : 2.5, opacity: bold ? 0.95 : 0.55, dashArray: net.type === "voice" ? undefined : "6 6", interactive: false },
+            {
+              color: netColor(i),
+              weight: fail ? 2 : bold ? 4 : 2.5,
+              opacity: bold ? 0.95 : 0.55,
+              dashArray: fail ? "1 7" : net.type === "voice" ? undefined : "8 6",
+              lineCap: fail ? "round" : undefined,
+            },
           ).addTo(lines!);
+          const state = p ? { good: "Good", marginal: "Marginal", fail: "Won't connect", unchecked: "Not checked yet" }[p.state] : "Not checked";
+          const margin = p ? `, ${p.link.marginDb < 0 ? "−" : ""}${Math.abs(p.link.marginDb).toFixed(1)} dB` : "";
+          line.bindTooltip(`${escapeHtml(net.name || `Net ${i + 1}`)}: ${escapeHtml(siteName(x))} to ${escapeHtml(siteName(y))}<br>${state}${margin}`, { sticky: true });
         }
       });
     };
@@ -317,18 +354,108 @@ export const planCalculator: Calculator = {
 
     // ---- Health ----
     let healthRun = 0;
+
+    // Antenna height at a site in meters; blank uses the Settings default.
+    const heightM = (s: PlanSite) => {
+      const h = Number.parseFloat(s.height);
+      return h >= 0 ? toMeters(h, plan.heightUnit) : getSettings().defaultHeightM;
+    };
+
+    // Terrain from a to b: as fetched, or the reverse of b to a.
+    const terrainFor = (a: PlanSite, b: PlanSite): Terrain => {
+      const there = terrain.get(pathKey(a, b));
+      if (there !== undefined) return there;
+      const back = terrain.get(pathKey(b, a));
+      return Array.isArray(back) ? [...back].reverse() : (back ?? "pending");
+    };
+
+    // Fetches terrain for every path the plan needs (from the device first), rechecking as each arrives.
+    const loadTerrain = async () => {
+      loading?.abort();
+      const controller = new AbortController();
+      loading = controller;
+      const todo = planPaths(plan).filter(({ a, b }) => {
+        const t = terrainFor(a as PlanSite, b as PlanSite);
+        return (t === "pending" || t === "error") && distanceBetweenM(a, b) >= SHORT_PATH_M;
+      });
+      for (const { a, b } of todo) {
+        const kept = store.lookup(a, b);
+        if (kept) {
+          terrain.set(pathKey(a, b), kept);
+          continue;
+        }
+        try {
+          const elev = await fetchPathElevations(samplePath(a, b, sampleCount(distanceBetweenM(a, b))), controller.signal);
+          if (controller.signal.aborted) return;
+          terrain.set(pathKey(a, b), elev);
+          store.remember(a, b, elev);
+        } catch {
+          if (controller.signal.aborted) return;
+          terrain.set(pathKey(a, b), "error");
+        }
+        void renderHealth();
+      }
+      if (todo.length && !controller.signal.aborted) void renderHealth();
+    };
+
+    // Land cover at every site, when Environment in Settings is Auto: read once per set of positions.
+    let cover: { key: string; points?: Environment[]; error?: boolean } | undefined;
+    const environmentAt = (): ((s: PlanSite) => Environment | undefined) => {
+      const s = getSettings();
+      const trees = (e: Environment) => withTreeHeight(e, s.treeHeightM);
+      if (s.environment !== AUTO_ENVIRONMENT) {
+        const fixed = trees(findEnvironment(s.environment));
+        return () => fixed;
+      }
+      const key = JSON.stringify(plan.sites.map((x) => [x.lat, x.lon]));
+      if (cover?.key !== key && plan.sites.length) {
+        const mine: NonNullable<typeof cover> = { key };
+        cover = mine;
+        const sites = plan.sites.map((x) => ({ lat: x.lat, lon: x.lon }));
+        landCoverAt(sites)
+          .then((p) => (mine.points = p.map((x) => x.environment)))
+          .catch(() => (mine.error = true))
+          .finally(() => cover === mine && void renderHealth());
+      }
+      const at = new Map(plan.sites.map((x, i) => [x.id, i]));
+      // Where the map can't be read, the Settings fallback stands in.
+      if (cover?.error) {
+        const fb = trees(fallbackEnvironment());
+        return () => fb;
+      }
+      return (site) => {
+        const e = cover?.points?.[at.get(site.id) ?? -1];
+        return e ? trees(e) : undefined;
+      };
+    };
+
+    // Every net's verdict, with the Settings model, fade margin, gain and cable.
+    const judgeAll = () => {
+      const s = getSettings();
+      const defaults = { gainDbi: s.antennaGainDbi, cableLossDb: s.cableLossDb + connectorsDb(s), fadeMarginDb: s.fadeMarginDb, derate: deratedSensitivity };
+      const world = { sites: plan.sites, heightM, terrain: terrainFor, environment: environmentAt(), model: readModel(form), k: globalK() };
+      verdicts = new Map(
+        plan.nets.map((n) => [n.id, judgeNet(n, netRadio(n, presets().find((p) => p.id === n.preset), defaults), world, siteName)]),
+      );
+    };
     // Redraws the health card: each net's gaps, each site's co-site results, and offline terrain.
     const renderHealth = async () => {
       const run = ++healthRun;
-      const row = (status: "ok" | "warn" | "none", label: string, text: string) =>
-        `<li class="ready-row ${status}"><span class="ready-mark ${status}">${status === "ok" ? rfIcon("check") : status === "warn" ? "!" : "–"}</span><span class="ready-text"><b>${escapeHtml(label)}</b> ${text}</span></li>`;
+      const row = (status: "ok" | "warn" | "bad" | "none", label: string, text: string) =>
+        `<li class="ready-row ${status}"><span class="ready-mark ${status}">${status === "ok" ? rfIcon("check") : status === "bad" ? rfIcon("close") : status === "warn" ? "!" : "–"}</span><span class="ready-text"><b>${escapeHtml(label)}</b> ${text}</span></li>`;
       if (!plan.nets.length) {
         out("health").innerHTML = '<p class="note">Add a net to start. Its stations become sites on the map.</p>';
         return;
       }
+      judgeAll();
+      drawMap();
+      const PILL = { good: ["s-good", "Good"], marginal: ["s-marginal", "Marginal"], fail: ["s-fail", "Won't work"], unchecked: ["", "Checking"], incomplete: ["", "Not set up"] } as const;
+      const MARK = { good: "ok", marginal: "warn", fail: "bad", unchecked: "none", incomplete: "warn" } as const;
       const nets = plan.nets.map((n, i) => {
-        const gaps = netProblems(n);
-        return row(gaps.length ? "warn" : "ok", n.name || `Net ${i + 1}`, escapeHtml(gaps.length ? gaps.join(" ") : `${n.members.length} stations, ${netPairs(n).length} ${netPairs(n).length === 1 ? "path" : "paths"} to check.`));
+        const v = verdicts.get(n.id)!;
+        const [cls, word] = PILL[v.status];
+        const detail = v.lines.length ? `<ul class="plan-lines">${v.lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>` : "";
+        return row(MARK[v.status], n.name || `Net ${i + 1}`, `<span class="pill ${cls}">${word}</span> ${escapeHtml(v.headline)}${detail}`);
       });
       const cosite = plan.sites
         .map((s) => {
@@ -350,7 +477,7 @@ export const planCalculator: Calculator = {
         <h3 class="health-head">Nets</h3><ul class="ready-list">${nets.join("")}</ul>
         <h3 class="health-head">Co-site</h3><ul class="ready-list">${cosite.length ? cosite.join("") : row("none", "", "No site has two radios yet.")}</ul>
         <h3 class="health-head">Offline</h3><ul class="ready-list" data-out="offline">${row("none", "Terrain", paths.length ? "Checking…" : "No paths yet.")}</ul>
-        <p class="note health-next">Link margins and mesh results for each net come in the next update. For now, check a net's links in Link Analysis or the Mesh Planner.</p>`;
+        <p class="note health-next">Uses the fade margin, cable loss, model and environment from Settings.</p>`;
       if (!paths.length) return;
       const short = await pathsMissingTerrain(paths);
       if (run !== healthRun) return;
@@ -368,6 +495,7 @@ export const planCalculator: Calculator = {
       }
       drawMap();
       void renderHealth();
+      void loadTerrain();
     };
 
     // ---- Events ----
@@ -420,6 +548,11 @@ export const planCalculator: Calculator = {
         const bw = Number.parseFloat(p?.bandwidth ?? "");
         if (bw > 0 && net.type === "data") net.width = String(bw * 1000);
         if (p?.freq && !net.freq) net.freq = p.freqUnit === "GHz" ? String(Number(p.freq) * 1000) : p.freq;
+        // The preset's radio numbers, where it has them (power in watts).
+        const watts = Number.parseFloat(p?.power ?? "");
+        if (watts > 0) net.power = String(p?.powerUnit === "mW" ? watts / 1000 : p?.powerUnit === "dBm" ? Number((10 ** (watts / 10) / 1000).toPrecision(3)) : watts);
+        if (p?.gain) net.gain = p.gain;
+        if (p?.sens) net.sens = p.sens;
         changed(true);
         return;
       }
@@ -483,6 +616,7 @@ export const planCalculator: Calculator = {
     renderNets();
     renderSites();
     void renderHealth();
+    void loadTerrain();
     moveModeBar(form);
     setupMapFirst(form, { panesKey: PANES_KEY, sidesKey: SIDES_KEY, rightName: "plan health" });
     return form;

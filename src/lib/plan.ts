@@ -43,6 +43,14 @@ export interface PlanNet {
   voiceQuality: string;
   /** Data and Voice & Data nets: a Mesh radio preset by id; blank for none. */
   preset: string;
+  /** Transmit power, W, as typed. */
+  power: string;
+  /** Antenna gain, dBi, as typed; blank for the Settings value. */
+  gain: string;
+  /** Receiver sensitivity, dBm, as typed. A preset's rate ladder wins over it on data nets. */
+  sens: string;
+  /** Voice & Data nets: the voice stream each route must carry, kbps, as typed; blank for 16. */
+  voiceRate: string;
   /** The stations, as site ids, in order. */
   members: string[];
   /** Voice nets: the net control station's site id. */
@@ -85,6 +93,10 @@ export function newNet(type: NetType, n: number): PlanNet {
     mode: type === "data" ? "data" : type === "voicedata" ? "digital" : "fm-narrow",
     voiceQuality: "readable",
     preset: "",
+    power: "5",
+    gain: "",
+    sens: "",
+    voiceRate: "",
     members: [],
     control: "",
   };
@@ -93,6 +105,11 @@ export function newNet(type: NetType, n: number): PlanNet {
 const text = (v: unknown, max = MAX_TEXT) => (typeof v === "string" ? v.slice(0, max) : "");
 const idOf = (v: unknown) => (typeof v === "string" && /^[a-z0-9]{1,16}$/.test(v) ? v : "");
 const MODE_IDS = new Set<string>(MODES.map((m) => m.id));
+/** A number field as typed, or blank when it isn't a number. */
+const numText = (v: unknown, fallback = "") => {
+  const s = typeof v === "string" ? v.slice(0, 12) : "";
+  return s !== "" && Number.isFinite(Number(s)) ? s : fallback;
+};
 
 /** A plan rebuilt from untrusted data, keeping only what's valid; nets keep only members that are real sites. */
 export function cleanPlan(raw: unknown): Plan {
@@ -126,6 +143,11 @@ export function cleanPlan(raw: unknown): Plan {
       mode: (MODE_IDS.has(String(o.mode)) ? o.mode : "fm-narrow") as ModeId,
       voiceQuality: o.voiceQuality === "clear" || o.voiceQuality === "threshold" ? (o.voiceQuality as string) : "readable",
       preset: typeof o.preset === "string" && /^[a-z0-9-]{0,40}$/.test(o.preset) ? o.preset : "",
+      // Plans from before these fields start at 5 W and blanks.
+      power: o.power === undefined ? "5" : numText(o.power),
+      gain: numText(o.gain),
+      sens: numText(o.sens),
+      voiceRate: numText(o.voiceRate),
       members,
       control: members.includes(control) ? control : "",
     });
@@ -209,6 +231,7 @@ export function netProblems(net: PlanNet): string[] {
   const out: string[] = [];
   if (!(Number.parseFloat(net.freq) > 0)) out.push("No frequency.");
   if (!(Number.parseFloat(net.width) > 0)) out.push("No channel width.");
+  if (!(Number.parseFloat(net.power) > 0)) out.push("No transmit power.");
   if (net.members.length < 2) out.push(net.members.length ? "Only one station." : "No stations.");
   if (net.type !== "voice" && !net.preset) out.push("No radio preset for the data rate.");
   return out;

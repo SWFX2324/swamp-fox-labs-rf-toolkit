@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.1",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "Plan health: a verdict for every net, with the same link math as the Mesh Planner. Voice nets pass when every station hears net control; Data nets are judged as a mesh, with the slowest route; Voice & Data nets also need every route to carry the voice stream.",
+          "A path isn't called good until its terrain is in. Paths that won't connect show dotted on the Plan map; tap a path for its margin.",
+          "Nets take power, antenna gain and sensitivity, and Voice & Data nets a voice stream rate. Picking a preset fills them in."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.11.30.12",
       "date": "2026-11-30",
       "notes": {
