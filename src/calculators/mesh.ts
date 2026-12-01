@@ -356,6 +356,9 @@ function currentSettingDefaults(): Record<string, string> {
   };
 }
 
+/** The saved settings and nodes as the page would open them, defaults filled in. */
+export const readMeshState = () => loadState(currentSettingDefaults());
+
 /** The saved plan: settings checked against the defaults (see tabValues) and nodes with real coordinates, at most MAX_NODES. */
 function loadState(settingDefaults: Record<string, string>): { settings: Record<string, string>; nodes: MeshNode[]; traffic: SavedTraffic } {
   try {

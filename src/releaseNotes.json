@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.2",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "Plan: open a Data or Voice & Data net in the Mesh Planner, or a voice station's path to net control in Link Analysis. A bar on top names the net; edits save back to the plan when you leave.",
+          "The tools keep their own work: it's set aside while a net is open and put back after."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.1",
       "date": "2026-12-01",
       "notes": {

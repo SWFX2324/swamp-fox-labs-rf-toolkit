@@ -348,6 +348,9 @@ function currentDefaults(): Record<string, string> {
 }
 
 /** The saved inputs, checked against the defaults (see tabValues), or the defaults when nothing usable is stored. */
+/** The saved fields as the page would open them: every value, defaults filled in. */
+export const readLinkState = (): Record<string, string> => loadState(currentDefaults());
+
 function loadState(defaults: Record<string, string>): Record<string, string> {
   try {
     return tabValues(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}"), defaults, legacyDefaults);

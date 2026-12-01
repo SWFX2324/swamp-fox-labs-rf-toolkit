@@ -11,6 +11,7 @@ import { DATA_ATTRIBUTION, addClearControl, createMap, showDefaultView } from ".
 import { PANE_ICONS, moveModeBar, pane, setupMapFirst, sideToggles } from "./mapFirst";
 import { radioMarker } from "./radioIcon";
 import { twoTap } from "./twoTap";
+import { openNetIn } from "./planSession";
 import { loadPresets } from "./presetManager";
 import { kindWords, mhz, offWords } from "./cosite";
 import { pathsMissingTerrain } from "./readiness";
@@ -194,6 +195,7 @@ export const planCalculator: Calculator = {
               (m) => `<li data-member="${m}">
                 ${net.type === "voice" ? `<button type="button" class="nc-btn" data-action="control" aria-pressed="${m === control}" title="Make net control">NC</button>` : `<span class="member-num">${siteNumber(m)}</span>`}
                 <span class="member-name">${escapeHtml(siteName(m))}</span>
+                ${net.type === "voice" && m !== control ? `<button type="button" class="secondary icon-btn" data-action="openLink" title="Open this path to net control in Link Analysis" aria-label="Open ${escapeHtml(siteName(m))} to net control in Link Analysis">${rfIcon("link")}</button>` : ""}
                 <button type="button" class="secondary icon-btn" data-action="removeMember" aria-label="Take ${escapeHtml(siteName(m))} off this net">${rfIcon("close")}</button>
               </li>`,
             )
@@ -202,7 +204,10 @@ export const planCalculator: Calculator = {
             <button type="button" class="secondary" data-action="placeOnMap" ${net.members.length >= MAX_MEMBERS || plan.sites.length >= MAX_SITES ? "disabled" : ""}>${rfIcon("pin")}${placingFor === net.id ? "Tap the map…" : "Add on map"}</button>
             ${others.length && net.members.length < MAX_MEMBERS ? `<select data-action="addExisting" aria-label="Add an existing site"><option value="">Add a site…</option>${others.map((s) => `<option value="${s.id}">${escapeHtml(siteName(s.id))}</option>`).join("")}</select>` : ""}
           </div>
-          <div class="net-actions"><button type="button" class="secondary danger-link" data-action="deleteNet">Delete net</button></div>
+          <div class="net-actions">
+            ${net.type !== "voice" ? `<button type="button" class="secondary" data-action="openMesh" ${net.members.length < 2 ? "disabled" : ""}>Open in Mesh Planner</button>` : ""}
+            <button type="button" class="secondary danger-link" data-action="deleteNet">Delete net</button>
+          </div>
         </div>
       </details>`;
     };
@@ -583,6 +588,10 @@ export const planCalculator: Calculator = {
         net.members = net.members.filter((m) => m !== member);
         if (net.control === member) net.control = "";
         changed(true);
+      } else if (b.dataset.action === "openLink" && member) {
+        if (!openNetIn("link", net.id, controlOf(net)!, member)) hint("This browser wouldn't save, so the net can't open in Link Analysis.");
+      } else if (b.dataset.action === "openMesh") {
+        if (!openNetIn("mesh", net.id)) hint("This browser wouldn't save, so the net can't open in the Mesh Planner.");
       } else if (b.dataset.action === "placeOnMap") {
         placingFor = placingFor === net.id ? "" : net.id;
         hint(placingFor ? `Tap the map to add a station to ${net.name || "this net"}.` : "");

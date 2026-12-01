@@ -12,6 +12,7 @@ import { startSky } from "./calculators/skyTheme";
 import { startReadyFlag } from "./calculators/readyFlag";
 import { expandShareHash } from "./lib/planCompress";
 import { maybeStartTour } from "./calculators/tour";
+import { planSessionBar, settlePlanSession } from "./calculators/planSession";
 
 // The pictures' sky: morning, afternoon or night, by the clock unless Settings picks one.
 startSky();
@@ -62,7 +63,11 @@ function show(): void {
   toolName.textContent = calc?.title ?? "";
   document.querySelector("#settingsLink")?.toggleAttribute("aria-current", calc?.id === "settings");
   document.querySelector("#aboutLink")?.toggleAttribute("aria-current", calc?.id === "about");
+  // A plan's net left open in a tool comes back into the plan before another page shows.
+  settlePlanSession(calc?.id ?? "home");
   app.replaceChildren(calc ? calc.render() : renderHome());
+  const planBar = calc && planSessionBar(calc.id);
+  if (planBar) app.prepend(planBar);
   document.title = calc ? `${calc.title} · ${APP_NAME}` : APP_NAME;
   if (!calc) window.scrollTo(0, 0);
   // A first visit to the home page, Link, Coverage or Mesh gets a few skippable tips.
