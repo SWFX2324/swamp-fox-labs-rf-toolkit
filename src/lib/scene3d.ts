@@ -40,6 +40,8 @@ export interface Scene3D {
   links: Link3D[];
   /** A coverage image to drape on the terrain, with its corners in degrees. */
   overlay?: { url: string; bounds: { north: number; south: number; east: number; west: number } };
+  /** Lines draped on the ground, such as a route, colored by how its link holds ("plain" for none yet). */
+  paths?: { coords: LatLon[]; quality: "good" | "marginal" | "fail" | "plain" }[];
   /** A circle to outline on the ground, such as the coverage radius. */
   ring?: { center: LatLon; radiusM: number };
   /** Called with the values changed in a site's pop-up editor. */

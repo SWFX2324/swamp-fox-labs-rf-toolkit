@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverageAt, routeLink, routeRuns, routeShares, stationSpots, type CotmRadios, type RatedSpot } from "./cotm";
+import { coverageAt, hearingRuns, hearingStations, routeLink, routeRuns, routeShares, stationSpots, type CotmRadios, type RatedSpot } from "./cotm";
 import { sampleRoute } from "./route";
 
 const radios = (vehicleDbm = 47, stationDbm = 47): CotmRadios => ({
@@ -38,6 +38,31 @@ describe("comms on the move", () => {
     for (const s of steps) expect(s.marginDb).toBe(Math.max(...s.margins));
     expect(stationSpots(steps, 0, 10)[0].quality).toBe("good");
     expect(stationSpots(steps, 1, 10).at(-1)!.quality).toBe("good");
+    expect(hearingStations(steps[0], 10)).toContain(0);
+    const runs = hearingRuns(steps, 10);
+    expect(runs[0].fromD).toBe(0);
+    expect(runs.at(-1)!.toD).toBe(steps.at(-1)!.d);
+    expect(runs.at(-1)!.stations).toContain(1);
+    // Stretches meet end to end and never repeat the same stations twice running.
+    for (let i = 1; i < runs.length; i++) {
+      expect(runs[i].fromD).toBe(runs[i - 1].toD);
+      expect(runs[i].stations.join()).not.toBe(runs[i - 1].stations.join());
+    }
+  });
+
+  it("folds short blips into stretches and calls a station that drops out patchy", () => {
+    const step = (d: number, margins: number[]) => ({ d, at: { lat: 0, lon: 0 }, marginDb: Math.max(...margins), quality: "good" as const, station: 0, margins, profiles: [] });
+    // Station 0 hears 0-400 m with a one-step drop at 200 m; station 1 from 500 m on.
+    const steps = [0, 100, 200, 300, 400, 500, 600, 700, 800].map((d) => step(d, [d <= 400 && d !== 200 ? 20 : -5, d >= 500 ? 20 : -5]));
+    const raw = hearingRuns(steps, 10);
+    expect(raw.length).toBe(4);
+    const runs = hearingRuns(steps, 10, 250);
+    expect(runs.map((r) => [r.stations, r.patchy])).toEqual([
+      [[], [0]],
+      [[1], []],
+    ]);
+    expect(runs[0].toD).toBe(450);
+    expect(runs[1].fromD).toBe(450);
   });
 
   it("rates the link by the weaker radio", () => {

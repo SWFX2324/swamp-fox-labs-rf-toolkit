@@ -5,7 +5,7 @@
 
 import * as L from "leaflet";
 import type { Calculator } from ".";
-import { DATA_ATTRIBUTION, addClearControl, createMap, showDefaultView } from "./mapKit";
+import { type Control3D, DATA_ATTRIBUTION, add3DControl, addClearControl, createMap, showDefaultView } from "./mapKit";
 import { PANE_ICONS, pane, setupMapFirst, sideToggles } from "./mapFirst";
 import { radioMarker } from "./radioIcon";
 import { twoTap } from "./twoTap";
@@ -27,7 +27,9 @@ import { escapeHtml } from "../lib/html";
 import { rfIcon } from "../ui/rfIcons";
 import { marginAt } from "../lib/coverage";
 import { cumulative, coveragePositions, pointAlong, projectOnRoute, routeLengthM, sampleRoute } from "../lib/route";
-import { type CotmRadios, type CoverageSpot, type RouteStep, coverageAt, routeLink, routeRuns, routeShares, stationSpots } from "../lib/cotm";
+import { type CotmRadios, type CoverageSpot, type RouteStep, coverageAt, hearingRuns, hearingStations, routeLink, routeRuns, routeShares, stationSpots } from "../lib/cotm";
+import { linkLineStyle, linkQuality } from "../lib/linkLines";
+import type { Link3D, Point3D } from "../lib/scene3d";
 
 const KEY = "rf-toolkit:cotm";
 const PANES_KEY = "rf-toolkit:cotm-panes";
@@ -191,7 +193,11 @@ export const cotmCalculator: Calculator = {
     let map: L.Map | undefined;
     let layers: L.LayerGroup | undefined;
     let vehicle: L.Marker | undefined;
+    let spotLines: L.LayerGroup | undefined;
     let overlay: L.ImageOverlay | undefined;
+    // The coverage image now on the map, for the 3D view.
+    let overlay3d: { url: string; bounds: { north: number; south: number; east: number; west: number } } | undefined;
+    let view3d: Control3D | undefined;
     let running: AbortController | undefined;
     // The last results, cleared when what they depend on changes.
     let linkSteps: RouteStep[] | undefined;
@@ -375,6 +381,7 @@ export const cotmCalculator: Calculator = {
           stationsChanged();
         }
       });
+      view3d = add3DControl(map, scene3d);
       fitAll(map);
       drawMap();
     };
@@ -626,9 +633,13 @@ export const cotmCalculator: Calculator = {
     const drawSpot = () => {
       overlay?.remove();
       overlay = undefined;
+      overlay3d = undefined;
       vehicle?.remove();
       vehicle = undefined;
-      if (!map || state.mode !== "coverage" || !spots.length) return;
+      spotLines?.remove();
+      spotLines = undefined;
+      if (map && state.mode === "link" && linkSteps?.length) drawLinkSpot(map, linkSteps);
+      if (!map || state.mode !== "coverage" || !spots.length) return void view3d?.refresh();
       const s = spots[Math.min(spotIndex, spots.length - 1)];
       const site = s.samples.site;
       const r = s.samples.radiusM;
@@ -662,22 +673,125 @@ export const cotmCalculator: Calculator = {
         }
       }
       ctx.putImageData(img, 0, 0);
-      overlay = L.imageOverlay(canvas.toDataURL(), [
+      const url = canvas.toDataURL();
+      overlay3d = { url, bounds: { north: site.lat + dLat, south: site.lat - dLat, east: site.lon + dLon, west: site.lon - dLon } };
+      overlay = L.imageOverlay(url, [
         [site.lat - dLat, site.lon - dLon],
         [site.lat + dLat, site.lon + dLon],
       ], { interactive: false, className: "coverage-overlay" }).addTo(map);
       vehicle = L.marker([site.lat, site.lon], { icon: radioMarker("TX"), interactive: false }).addTo(map);
+      view3d?.refresh();
+    };
+    // Link: the vehicle at the slider's step, with a line to each station that hears it there.
+    const drawLinkSpot = (m: L.Map, steps: RouteStep[]) => {
+      const s = steps[Math.min(spotIndex, steps.length - 1)];
+      const fade = getSettings().fadeMarginDb;
+      spotLines = L.layerGroup().addTo(m);
+      for (const i of hearingStations(s, fade)) {
+        const st = state.stations[i];
+        if (!st) continue;
+        const q = linkQuality(s.margins[i], fade);
+        L.polyline([[s.at.lat, s.at.lon], [st.lat, st.lon]], { color: rgb(qualityColor(q)), weight: 3, opacity: 0.95, dashArray: q === "marginal" ? "8 6" : undefined, interactive: false }).addTo(spotLines);
+      }
+      vehicle = L.marker([s.at.lat, s.at.lon], { icon: radioMarker("TX"), interactive: false, zIndexOffset: 500 }).addTo(m);
+    };
+    // How many spots the slider steps through: route steps for Link, coverage spots for Coverage.
+    const spotCount = () => (state.mode === "link" ? linkSteps?.length ?? 0 : spots.length);
+    // Where a route step is, naming a checkpoint when one is closer than the next step.
+    const stepLabel = (s: RouteStep) => {
+      const cum = cumulative(state.route);
+      const half = linkSteps && linkSteps.length > 1 ? (linkSteps[1].d - linkSteps[0].d) / 2 : 1;
+      const i = state.checkpoints.findIndex((c) => Math.abs(projectOnRoute(state.route, c, cum).d - s.d) <= half);
+      const len = routeLengthM(state.route);
+      const where = i >= 0 ? cpName(i) : s.d < 1 ? "Start" : Math.abs(s.d - len) < 2 ? "End" : "";
+      return `${where ? `${escapeHtml(where)} · ` : ""}${distText(s.d)}`;
+    };
+    const heardText = (s: RouteStep) => {
+      const fade = getSettings().fadeMarginDb;
+      const who = hearingStations(s, fade).sort((a, b) => s.margins[b] - s.margins[a]);
+      return who.length ? `Heard by ${who.map((i) => `${stName(i)} (${dbText(s.margins[i])})`).join(", ")}` : "No station hears it here";
     };
     const updateSlider = () => {
       const slider = form.querySelector<HTMLInputElement>('[data-out="slider"]');
       if (!slider) return;
-      slider.max = String(Math.max(0, spots.length - 1));
+      slider.max = String(Math.max(0, spotCount() - 1));
       slider.value = String(spotIndex);
+      if (state.mode === "link") {
+        const s = linkSteps?.[spotIndex];
+        if (!s) return;
+        out("spotWhere").innerHTML = stepLabel(s);
+        out("spotShare").textContent = heardText(s);
+        for (const b of form.querySelectorAll<HTMLElement>("[data-run]")) {
+          const on = spotIndex >= Number(b.dataset.from) && spotIndex <= Number(b.dataset.to);
+          if (on) b.setAttribute("aria-current", "true");
+          else b.removeAttribute("aria-current");
+        }
+        return;
+      }
       const s = spots[spotIndex];
       if (s) {
         out("spotWhere").innerHTML = spotLabel(s);
         out("spotShare").textContent = `${Math.round(goodShare(s) * 100)}% of ${distText(s.samples.radiusM)} radius good`;
       }
+    };
+    const spotControls = (label: string) => `
+        <div class="spot-head"><span data-out="spotWhere"></span><span data-out="spotShare"></span></div>
+        <div class="spot-row">
+          <button type="button" class="secondary" data-action="play">${rfIcon("chevronRight")}Play</button>
+          <input type="range" data-out="slider" min="0" max="0" step="1" value="0" aria-label="${label}" />
+        </div>`;
+
+    // ---- 3D view: the route on the terrain, the stations, and the vehicle at the slider's spot ----
+    const scene3d = () => {
+      const s = getSettings();
+      const h = (v: string) => {
+        const x = num(v);
+        return x !== undefined && x >= 0 ? toMeters(x, hu) : s.defaultHeightM;
+      };
+      const fade = s.fadeMarginDb;
+      const points: Point3D[] = [];
+      const links: Link3D[] = [];
+      let paths: { coords: LatLon[]; quality: "good" | "marginal" | "fail" | "plain" }[] = [{ coords: state.route, quality: "plain" }];
+      let ring: { center: LatLon; radiusM: number } | undefined;
+      if (state.mode === "link") {
+        state.stations.forEach((st, i) => points.push({ lat: st.lat, lon: st.lon, label: stName(i), heightM: h(state.fields.sHeight) }));
+        if (linkSteps?.length) {
+          const steps = linkSteps;
+          paths = routeRuns(steps).map((r) => ({ coords: steps.slice(r.from, r.to + 1).map((x) => x.at), quality: r.quality }));
+          const step = steps[Math.min(spotIndex, steps.length - 1)];
+          const v = points.length;
+          points.push({ lat: step.at.lat, lon: step.at.lon, label: "Vehicle", heightM: h(state.fields.vHeight) });
+          for (const i of hearingStations(step, fade)) links.push({ a: v, b: i, style: linkLineStyle(linkQuality(step.margins[i], fade), step.profiles[i]) });
+        }
+      } else if (spots.length) {
+        const spot = spots[Math.min(spotIndex, spots.length - 1)];
+        points.push({ ...spot.samples.site, label: "Vehicle", heightM: h(state.fields.vHeight) });
+        ring = { center: spot.samples.site, radiusM: spot.samples.radiusM };
+      }
+      return {
+        title: "Comms on the Move",
+        points,
+        links,
+        paths,
+        ring,
+        overlay: state.mode === "coverage" ? overlay3d : undefined,
+        k: globalK(),
+        // A station dragged in 3D moves just as if it were dragged on this map;
+        // the vehicle snaps to the nearest spot on the route.
+        onMove: (i: number, p: LatLon) => {
+          if (state.mode === "link" && state.stations[i]) {
+            state.stations[i] = { ...state.stations[i], lat: p.lat, lon: p.lon };
+            return stationsChanged();
+          }
+          const d = projectOnRoute(state.route, p).d;
+          const list: { d: number }[] = state.mode === "link" ? linkSteps ?? [] : spots;
+          if (!list.length) return;
+          stopPlay();
+          spotIndex = list.reduce((best, x, k) => (Math.abs(x.d - d) < Math.abs(list[best].d - d) ? k : best), 0);
+          updateSlider();
+          drawSpot();
+        },
+      };
     };
 
     // ---- Results card ----
@@ -694,6 +808,9 @@ export const cotmCalculator: Calculator = {
         const bar = (s: typeof sh, cls = "") =>
           `<div class="route-share${cls}" role="img" aria-label="Good ${pct(s.good)}%, marginal ${pct(s.marginal)}%, no link ${pct(s.fail)}% of the route">${(["good", "marginal", "fail"] as const).filter((q) => s[q] > 0).map((q) => `<span class="rs-seg rs-${q}" style="flex-grow:${s[q]}" title="${QUALITY_WORDS[q]}: ${pct(s[q])}%"></span>`).join("")}</div>`;
         const count = linkSteps[0].margins.length;
+        // Stretches under a 25th of the route (or a few steps) fold into a neighbor.
+        const stepM = linkSteps.length > 1 ? linkSteps[1].d - linkSteps[0].d : 0;
+        const runs = hearingRuns(linkSteps, getSettings().fadeMarginDb, Math.max(linkSteps.at(-1)!.d / 25, stepM * 2.5));
         const fade = getSettings().fadeMarginDb;
         const each = count > 1
           ? `<p class="rs-label">Each station</p><ul class="rs-stations">${Array.from({ length: count }, (_, i) => {
@@ -706,19 +823,29 @@ export const cotmCalculator: Calculator = {
           ${bar(sh)}
           <div class="rs-key">${(["good", "marginal", "fail"] as const).map((q) => `<span><i class="rs-${q}"></i>${QUALITY_WORDS[q]} ${pct(sh[q])}%</span>`).join("")}</div>
           <p class="rs-sub">${distText(linkSteps.at(-1)!.d)} route${firstDrop ? ` · first drop at ${distText(firstDrop.d)}` : " · no drops"}</p>
+          <p class="rs-label">Vehicle</p>
+          ${spotControls("Vehicle position along the route")}
+          <p class="rs-label">Who hears the vehicle</p>
+          <ol class="hear-list">${runs
+            .map((run) => {
+              const badges = [...run.stations.map((i) => ({ i, patchy: false })), ...run.patchy.map((i) => ({ i, patchy: true }))].sort((x, y) => x.i - y.i);
+              const who = badges.length
+                ? badges.map((x) => `<span class="cp-badge${x.patchy ? " patchy" : ""}" title="${escapeHtml(stName(x.i))}${x.patchy ? ", part of the way" : ""}">${stLetter(x.i)}</span>`).join("")
+                : "";
+              const none = !run.stations.length ? `<span class="hear-none${run.patchy.length ? " some" : ""}">${run.patchy.length ? "Patchy" : "None"}</span>` : "";
+              return `<li><button type="button" data-run data-from="${run.from}" data-to="${run.to}"><span class="hear-range">${distText(run.fromD)} to ${distText(run.toD)}</span><span class="hear-st">${none}${who}</span></button></li>`;
+            })
+            .join("")}</ol>
+          ${runs.some((r) => r.patchy.length) ? '<p class="rs-sub"><span class="cp-badge patchy">A</span> Outlined: heard only part of that stretch.</p>' : ""}
           ${each}`;
+        updateSlider();
         return;
       }
       if (!spots.length) {
         el.innerHTML = "";
         return;
       }
-      el.innerHTML = `
-        <div class="spot-head"><span data-out="spotWhere"></span><span data-out="spotShare"></span></div>
-        <div class="spot-row">
-          <button type="button" class="secondary" data-action="play">${rfIcon("chevronRight")}Play</button>
-          <input type="range" data-out="slider" min="0" max="0" step="1" value="0" aria-label="Position along the route" />
-        </div>`;
+      el.innerHTML = spotControls("Position along the route");
       updateSlider();
       drawSpot();
     };
@@ -731,17 +858,27 @@ export const cotmCalculator: Calculator = {
       drawSpot();
     });
     out("results").addEventListener("click", (e) => {
+      const row = (e.target as HTMLElement).closest<HTMLElement>("[data-run]");
+      if (row) {
+        stopPlay();
+        spotIndex = Math.round((Number(row.dataset.from) + Number(row.dataset.to)) / 2);
+        updateSlider();
+        drawSpot();
+        return;
+      }
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-action="play"]');
-      if (!b || !spots.length) return;
+      const count = spotCount();
+      if (!b || !count) return;
       if (playing !== undefined) return stopPlay();
-      if (spotIndex >= spots.length - 1) spotIndex = 0;
+      if (spotIndex >= count - 1) spotIndex = 0;
       b.innerHTML = `${rfIcon("close")}Stop`;
+      // About 30 seconds to drive the route in Link; coverage spots are fewer and slower to read.
       playing = window.setInterval(() => {
-        if (spotIndex >= spots.length - 1) return stopPlay();
+        if (spotIndex >= spotCount() - 1) return stopPlay();
         spotIndex++;
         updateSlider();
         drawSpot();
-      }, 700);
+      }, state.mode === "link" ? 150 : 700);
     });
     for (const type of ["input", "change"]) out("results").addEventListener(type, (e) => e.stopPropagation());
 

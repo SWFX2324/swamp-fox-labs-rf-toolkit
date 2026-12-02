@@ -265,6 +265,20 @@ function groundTracks(scene: Scene3D): GeoJSON.FeatureCollection {
   };
 }
 
+/** The scene's ground lines, such as a route. */
+const pathData = (scene: Scene3D): GeoJSON.FeatureCollection => ({
+  type: "FeatureCollection",
+  features: (scene.paths ?? [])
+    .filter((p) => p.coords.length > 1)
+    .map((p) => ({ type: "Feature", properties: { quality: p.quality }, geometry: { type: "LineString", coordinates: p.coords.map((c) => [c.lon, c.lat]) } })),
+});
+const PATH_STYLES = [
+  { quality: "plain", token: "--accent", dash: undefined },
+  { quality: "good", token: "--good", dash: undefined },
+  { quality: "marginal", token: "--warning", dash: [2, 1.2] },
+  { quality: "fail", token: "--critical", dash: [0.6, 1.6] },
+] as const;
+
 /** The coverage circle as a line on the ground, or nothing when the scene has no circle. */
 const ringData = (scene: Scene3D): GeoJSON.FeatureCollection => ({
   type: "FeatureCollection",
@@ -437,6 +451,7 @@ export function open3DView(first: Scene3D): View3D {
           labels: { type: "raster", tiles: [OVERLAY_URL], tileSize: 256, maxzoom: OVERLAY_MAX_ZOOM, attribution: OVERLAY_ATTRIBUTION },
           tracks: { type: "geojson", data: groundTracks(scene) },
           ring: { type: "geojson", data: ringData(scene) },
+          paths: { type: "geojson", data: pathData(scene) },
         },
         layers: [
           { id: "background", type: "background", paint: { "background-color": tokenHex("--card-2", "#232321") } },
@@ -459,6 +474,10 @@ export function open3DView(first: Scene3D): View3D {
             paint: { "hillshade-exaggeration": 0.45 },
           },
           { id: "ring", type: "line", source: "ring", paint: { "line-color": tokenHex("--accent", "#3987e5"), "line-width": 2, "line-dasharray": [2, 2], "line-opacity": 0.9 } },
+          ...PATH_STYLES.flatMap(({ quality, token, dash }): maplibregl.LineLayerSpecification[] => [
+            { id: `path-casing-${quality}`, type: "line", source: "paths", filter: ["==", ["get", "quality"], quality], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#000000", "line-opacity": 0.5, "line-width": 9 } },
+            { id: `path-${quality}`, type: "line", source: "paths", filter: ["==", ["get", "quality"], quality], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": tokenHex(token, "#888888"), "line-width": 6, ...(dash ? { "line-dasharray": [...dash] } : {}) } },
+          ]),
           ...trackLayers,
         ],
         terrain: { source: "dem", exaggeration },
@@ -619,6 +638,7 @@ export function open3DView(first: Scene3D): View3D {
     if (!open || !ready || !map) return;
     (map.getSource("tracks") as maplibregl.GeoJSONSource).setData(groundTracks(scene));
     (map.getSource("ring") as maplibregl.GeoJSONSource).setData(ringData(scene));
+    (map.getSource("paths") as maplibregl.GeoJSONSource).setData(pathData(scene));
     setOverlay();
     setMarkers();
     setLegend();
@@ -645,12 +665,13 @@ export function open3DView(first: Scene3D): View3D {
       const bounds = new maplibregl.LngLatBounds();
       for (const c of ringCoordinates(scene.ring.center, scene.ring.radiusM, 32)) bounds.extend(c);
       map.fitBounds(bounds, { padding: 40, maxZoom: 14, bearing: 0, pitch: 55, duration: 0 });
-    } else if (scene.points.length >= 2) {
+    } else if (scene.points.length >= 2 || scene.paths?.length) {
       const bounds = new maplibregl.LngLatBounds();
       for (const p of scene.points) bounds.extend([p.lon, p.lat]);
+      for (const path of scene.paths ?? []) for (const c of path.coords) bounds.extend([c.lon, c.lat]);
       map.fitBounds(bounds, { padding: 90, maxZoom: 14, bearing: viewBearing(scene.points), pitch: 62, duration: 0 });
       // Tilted, the far side of a spread-out mesh falls off the top: step back a little.
-      if (scene.points.length > 2) map.setZoom(map.getZoom() - 0.7);
+      if (scene.points.length > 2 && !scene.paths?.length) map.setZoom(map.getZoom() - 0.7);
     } else if (scene.points.length === 1) {
       map.jumpTo({ center: [scene.points[0].lon, scene.points[0].lat], zoom: 12.5, pitch: 62 });
     }

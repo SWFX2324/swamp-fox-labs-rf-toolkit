@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.13",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "Comms on the Move: in Link, a slider and Play drive the vehicle along the route, with a line to each station that hears it.",
+          "Comms on the Move: a list of route stretches and which stations hear the vehicle on each. Tap one to move there. Stations that drop out partway are marked patchy.",
+          "Comms on the Move: 3D mode for Link and Coverage, following the slider."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.12",
       "date": "2026-12-01",
       "notes": {
