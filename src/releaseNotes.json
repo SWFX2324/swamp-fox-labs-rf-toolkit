@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.15",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "Comms on the Move: tap a station to rename it or give it its own power, antenna gain and height. Blank fields use the Stations pane.",
+          "Comms on the Move: tap a checkpoint to rename it or add a note.",
+          "Comms on the Move: the route's start and end are marked with flags."
+        ],
+        "fix": [
+          "Comms on the Move: Play drives the route more slowly."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.14",
       "date": "2026-12-01",
       "notes": {

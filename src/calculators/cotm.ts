@@ -27,9 +27,9 @@ import { escapeHtml } from "../lib/html";
 import { rfIcon } from "../ui/rfIcons";
 import { marginAt } from "../lib/coverage";
 import { cumulative, coveragePositions, pointAlong, projectOnRoute, routeLengthM, sampleRoute } from "../lib/route";
-import { type CotmRadios, type CoverageSpot, type RouteStep, coverageAt, hearingRuns, hearingStations, routeLink, routeRuns, routeShares, stationSpots } from "../lib/cotm";
+import { type CotmRadios, type CotmStation, type CoverageSpot, type RouteStep, coverageAt, hearingRuns, hearingStations, routeLink, routeRuns, routeShares, stationSpots } from "../lib/cotm";
 import { linkLineStyle, linkQuality } from "../lib/linkLines";
-import type { Link3D, Point3D } from "../lib/scene3d";
+import type { EditField, Link3D, Point3D } from "../lib/scene3d";
 
 const KEY = "rf-toolkit:cotm";
 const ROUTES_KEY = "rf-toolkit:cotm-routes";
@@ -48,6 +48,14 @@ interface Checkpoint {
   name: string;
   lat: number;
   lon: number;
+  note?: string;
+}
+
+/** A fixed station; blank radio fields use the Stations pane's. */
+interface Station extends Checkpoint {
+  power?: string;
+  gain?: string;
+  height?: string;
 }
 
 /** A route saved by name, with its checkpoints. */
@@ -63,7 +71,7 @@ interface CotmState {
   route: LatLon[];
   checkpoints: Checkpoint[];
   /** Fixed stations for Link, named points like the checkpoints. */
-  stations: Checkpoint[];
+  stations: Station[];
   fields: Record<string, string>;
 }
 
@@ -95,7 +103,13 @@ const named = (list: unknown, max: number): Checkpoint[] =>
   (Array.isArray(list) ? list : [])
     .filter(okPoint)
     .slice(0, max)
-    .map((c) => ({ lat: c.lat, lon: c.lon, name: typeof (c as Checkpoint).name === "string" ? (c as Checkpoint).name.slice(0, 40) : "" }));
+    .map((c) => {
+      const o = c as Station;
+      const out: Station = { lat: c.lat, lon: c.lon, name: typeof o.name === "string" ? o.name.slice(0, 40) : "" };
+      if (typeof o.note === "string" && o.note) out.note = o.note.slice(0, 120);
+      for (const k of ["power", "gain", "height"] as const) if (typeof o[k] === "string" && o[k]) out[k] = o[k]!.slice(0, 12);
+      return out;
+    });
 const routePoints = (list: unknown): LatLon[] => (Array.isArray(list) ? list : []).filter(okPoint).slice(0, MAX_ROUTE_POINTS).map((p) => ({ lat: p.lat, lon: p.lon }));
 
 /** The saved routes, newest first, checked one by one. */
@@ -281,7 +295,7 @@ export const cotmCalculator: Calculator = {
     };
 
     // The radios at both ends and the Settings that go with them; a reason in words when something's missing.
-    const radios = (): CotmRadios | string => {
+    const radios = (): (CotmRadios & { stations: CotmStation[] }) | string => {
       const s = getSettings();
       const freq = num(state.fields.freq);
       if (!(freq && freq > 0)) return "Enter the frequency.";
@@ -304,6 +318,13 @@ export const cotmCalculator: Calculator = {
         station: end(state.fields.sPower, state.fields.sGain),
         vehicleHeightM: h(state.fields.vHeight),
         stationHeightM: h(state.fields.sHeight),
+        // Each station's own power, gain or height where it has one.
+        stations: state.stations.map((st) => ({
+          lat: st.lat,
+          lon: st.lon,
+          radio: st.power || st.gain ? end(st.power || state.fields.sPower, st.gain || state.fields.sGain) : undefined,
+          heightM: st.height ? h(st.height) : undefined,
+        })),
         fadeMarginDb: s.fadeMarginDb,
         environment: withTreeHeight(env, s.treeHeightM),
         model: readModel(form),
@@ -315,6 +336,17 @@ export const cotmCalculator: Calculator = {
     const qualityColor = (q: string) => cssColor(q === "good" ? "--good" : q === "marginal" ? "--warning" : "--critical");
     const rgb = (c: number[]) => `rgb(${c[0]},${c[1]},${c[2]})`;
     const dotIcon = L.divIcon({ className: "route-dot", iconSize: [14, 14], iconAnchor: [7, 7] });
+    // The start (a green flag) and end (a checkered flag), each standing on its route point.
+    const checks = [0, 1, 2, 3, 4, 5].map((k) => `<rect x="${7 + (k % 3) * 4}" y="${3 + Math.floor(k / 3) * 4}" width="4" height="4" fill="${((k % 3) + Math.floor(k / 3)) % 2 ? "#fff" : "#0b0b0b"}"/>`).join("");
+    const flagIcon = (which: "start" | "end") =>
+      L.divIcon({
+        className: `route-flag route-${which}`,
+        html: `<svg viewBox="0 0 24 30" width="24" height="30" aria-hidden="true"><path d="M6 28V2" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/><path d="M6 28V2" stroke="#0b0b0b" stroke-width="2" stroke-linecap="round"/>${
+          which === "start" ? '<path d="M7 3h13l-3.5 4.5L20 12H7z" fill="#1f9d55" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>' : `<rect x="7" y="3" width="12" height="8" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>${checks}`
+        }</svg><span>${which === "start" ? "Start" : "End"}</span>`,
+        iconSize: [24, 30],
+        iconAnchor: [6, 28],
+      });
     // Sized by its label in CSS (a null size lets Leaflet leave it to the stylesheet).
     const cpIcon = (label: string) => L.divIcon({ className: "cp-pin", html: `<span>${escapeHtml(label)}</span>`, iconSize: null as unknown as L.PointExpression });
 
@@ -334,9 +366,11 @@ export const cotmCalculator: Calculator = {
       } else if (pts.length > 1) {
         L.polyline(pts, { color: rgb(cssColor("--accent")), weight: 5, opacity: 0.85 }).addTo(layers);
       }
-      // Route points: drag to move.
+      // Route points: drag to move. The start and end carry their own flags.
+      const lastPt = state.route.length - 1;
       state.route.forEach((p, i) => {
-        const m = L.marker([p.lat, p.lon], { icon: dotIcon, draggable: true, title: `Point ${i + 1}`, keyboard: false }).addTo(layers!);
+        const end = i === 0 ? "start" : i === lastPt ? "end" : "";
+        const m = L.marker([p.lat, p.lon], { icon: end ? flagIcon(end) : dotIcon, draggable: true, title: end === "start" ? "Start" : end === "end" ? "End" : `Point ${i + 1}`, keyboard: false, zIndexOffset: end ? 300 : 0 }).addTo(layers!);
         m.on("dragend", () => {
           const at = m.getLatLng();
           state.route[i] = { lat: at.lat, lon: at.lng };
@@ -349,7 +383,8 @@ export const cotmCalculator: Calculator = {
         const where = linkSteps && state.mode === "link" ? stepNear(projectOnRoute(state.route, c, cum).d) : undefined;
         const m = L.marker([c.lat, c.lon], { icon: cpIcon(cpName(i)), draggable: true, keyboard: false }).addTo(layers!);
         const via = where && state.stations.length > 1 ? ` via ${stName(where.station)}` : "";
-        m.bindTooltip(`${escapeHtml(cpName(i))}${where ? `: ${QUALITY_WORDS[where.quality]}, ${dbText(where.marginDb)}${escapeHtml(via)}` : ""}`, { direction: "top", offset: [12, -4] });
+        m.bindTooltip(`${escapeHtml(cpName(i))}${where ? `: ${QUALITY_WORDS[where.quality]}, ${dbText(where.marginDb)}${escapeHtml(via)}` : ""}${c.note ? `<br>${escapeHtml(c.note)}` : ""}`, { direction: "top", offset: [12, -4] });
+        m.on("click", () => openCheckpointEditor(i, m));
         m.on("dragend", () => {
           const at = projectOnRoute(state.route, { lat: m.getLatLng().lat, lon: m.getLatLng().lng });
           state.checkpoints[i] = { ...c, lat: at.at.lat, lon: at.at.lon };
@@ -360,6 +395,7 @@ export const cotmCalculator: Calculator = {
         state.stations.forEach((st, i) => {
           const m = L.marker([st.lat, st.lon], { icon: radioMarker(stLetter(i)), draggable: true }).addTo(layers!);
           m.bindTooltip(escapeHtml(stName(i)), { direction: "top", offset: [0, -30] });
+          m.on("click", () => openStationEditor(i, m));
           m.on("dragend", () => {
             state.stations[i] = { ...st, lat: m.getLatLng().lat, lon: m.getLatLng().lng };
             stationsChanged();
@@ -428,6 +464,100 @@ export const cotmCalculator: Calculator = {
     const waitForPage = () => (form.isConnected ? initMap() : setTimeout(waitForPage, 50));
     waitForPage();
 
+    // ---- Editors: tap a station or checkpoint to rename or set it up ----
+    // A small form in a popup at the marker: fields, Apply, and a two-tap Delete.
+    const openEditor = (m: L.Marker, title: string, sub: string, fields: EditField[], onApply: (v: Record<string, string>) => void, onDelete: () => void) => {
+      if (!map) return;
+      const box = document.createElement("form");
+      box.className = "map-editor";
+      box.innerHTML = `<h3>${escapeHtml(title)}</h3>${sub ? `<p class="note">${sub}</p>` : ""}${fields
+        .map((f) => `<label>${f.label}<span class="input-unit"><input data-key="${f.key}" type="${f.type === "number" ? "number" : "text"}" ${f.type === "number" ? 'inputmode="decimal" step="any"' : 'autocomplete="off" maxlength="' + (f.key === "note" ? 120 : 40) + '"'} placeholder="${escapeHtml(f.placeholder ?? "")}" value="${escapeHtml(f.value)}" />${f.unit ? `<span class="unit">${f.unit}</span>` : ""}</span></label>`)
+        .join("")}<div class="map-editor-row"><button type="submit">Apply</button><button type="button" class="secondary danger-link" data-del>Delete</button></div>`;
+      L.DomEvent.disableClickPropagation(box);
+      L.DomEvent.disableScrollPropagation(box);
+      // Keep it clear of the side panes floating over the map, and of the map's bottom bar.
+      const mapBox = out("map").getBoundingClientRect();
+      const over = (sel: string) => {
+        const r = form.querySelector(sel)?.getBoundingClientRect();
+        return r && r.width && r.height && r.left < mapBox.right && r.right > mapBox.left && r.top < mapBox.bottom ? r : undefined;
+      };
+      const left = over(".lb-left");
+      const right = over(".lb-right");
+      const popup = L.popup({
+        className: "map-editor-popup",
+        offset: [0, -26],
+        maxWidth: 280,
+        minWidth: 220,
+        autoPanPaddingTopLeft: [left ? Math.max(24, left.right - mapBox.left + 16) : 24, 24],
+        autoPanPaddingBottomRight: [right ? Math.max(24, mapBox.right - right.left + 16) : 24, 90],
+      }).setLatLng(m.getLatLng()).setContent(box).openOn(map);
+      box.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const values: Record<string, string> = {};
+        for (const input of box.querySelectorAll<HTMLInputElement>("[data-key]")) values[input.dataset.key!] = input.value.trim();
+        map?.closePopup(popup);
+        onApply(values);
+      });
+      // Typing in the form shouldn't reach the page's own field handlers.
+      for (const type of ["input", "change"]) box.addEventListener(type, (e) => e.stopPropagation());
+      twoTap(box.querySelector<HTMLButtonElement>("[data-del]")!, "Tap again to delete", () => {
+        map?.closePopup(popup);
+        onDelete();
+      });
+      setTimeout(() => box.querySelector<HTMLInputElement>("input")?.focus(), 50);
+    };
+    // A station's fields: its name, then its own radio, blank for the Stations pane's.
+    const stationFields = (i: number): EditField[] => {
+      const st = state.stations[i];
+      const s = getSettings();
+      const shared = (v: string, fallback: string) => v || fallback;
+      return [
+        { key: "name", label: "Name", value: st.name, type: "text", placeholder: `Station ${stLetter(i)}` },
+        { key: "power", label: "Power", value: st.power ?? "", unit: "W", type: "number", placeholder: shared(state.fields.sPower, "50") },
+        { key: "gain", label: "Antenna gain", value: st.gain ?? "", unit: "dBi", type: "number", placeholder: shared(state.fields.sGain, String(s.antennaGainDbi)) },
+        { key: "height", label: "Antenna height", value: st.height ?? "", unit: hu, type: "number", placeholder: shared(state.fields.sHeight, String(Math.round(fromMeters(s.defaultHeightM, hu) * 10) / 10)) },
+      ];
+    };
+    const applyStation = (i: number, v: Record<string, string>) => {
+      const st = state.stations[i];
+      if (!st) return;
+      if (v.name !== undefined) st.name = v.name.slice(0, 40);
+      for (const k of ["power", "gain", "height"] as const) {
+        if (v[k] === undefined) continue;
+        const x = num(v[k]);
+        // Blank, or a value that makes no sense, goes back to the shared one.
+        if (x === undefined || ((k === "power" || k === "height") && x < 0)) delete st[k];
+        else st[k] = String(x);
+      }
+      stationsChanged();
+    };
+    const openStationEditor = (i: number, m: L.Marker) =>
+      openEditor(m, stName(i), "Blank fields use the Stations pane.", stationFields(i), (v) => applyStation(i, v), () => {
+        state.stations.splice(i, 1);
+        stationsChanged();
+      });
+    const openCheckpointEditor = (i: number, m: L.Marker) => {
+      const c = state.checkpoints[i];
+      const d = projectOnRoute(state.route, c).d;
+      const where = linkSteps && state.mode === "link" ? stepNear(d) : undefined;
+      const sub = `${distText(d)} along the route${where ? ` · ${escapeHtml(heardText(where))}` : ""}`;
+      openEditor(m, cpName(i), sub, [
+        { key: "name", label: "Name", value: c.name, type: "text", placeholder: `CP${i + 1}` },
+        { key: "note", label: "Note", value: c.note ?? "", type: "text", placeholder: "Optional" },
+      ], (v) => {
+        c.name = (v.name ?? "").slice(0, 40);
+        if (v.note) c.note = v.note.slice(0, 120);
+        else delete c.note;
+        save();
+        renderCheckpoints();
+        drawMap();
+        renderResults();
+      }, () => {
+        state.checkpoints.splice(i, 1);
+        checkpointsChanged();
+      });
+    };
+
     // ---- Route and checkpoints panes ----
     const renderRouteInfo = () => {
       const len = routeLengthM(state.route);
@@ -467,7 +597,7 @@ export const cotmCalculator: Calculator = {
     const renderStations = () => {
       out("stations").innerHTML = state.stations.length
         ? state.stations
-            .map((st, i) => `<li data-st="${i}"><span class="cp-badge">${stLetter(i)}</span><input type="text" maxlength="40" placeholder="Station ${stLetter(i)}" aria-label="Station ${stLetter(i)} name" value="${escapeHtml(st.name)}" /><button type="button" class="secondary icon-btn" data-action="delSt" aria-label="Delete station ${stLetter(i)}">${rfIcon("close")}</button></li>`)
+            .map((st, i) => `<li data-st="${i}"><span class="cp-badge">${stLetter(i)}</span><input type="text" maxlength="40" placeholder="Station ${stLetter(i)}" aria-label="Station ${stLetter(i)} name" value="${escapeHtml(st.name)}" />${st.power || st.gain || st.height ? '<span class="cp-dist">Own radio</span>' : ""}<button type="button" class="secondary icon-btn" data-action="delSt" aria-label="Delete station ${stLetter(i)}">${rfIcon("close")}</button></li>`)
             .join("")
         : '<li class="note">None yet.</li>';
       form.querySelector<HTMLButtonElement>('[data-action="placeSite"]')!.disabled = state.stations.length >= MAX_STATIONS;
@@ -670,7 +800,7 @@ export const cotmCalculator: Calculator = {
       const len = routeLengthM(state.route);
       try {
         if (state.mode === "link") {
-          const stations = state.stations.map((st) => ({ lat: st.lat, lon: st.lon }));
+          const stations = r.stations;
           const grid = await loadTerrain([...state.route, ...stations], 0, controller.signal);
           if (controller.signal.aborted) return;
           status("Checking the route…");
@@ -861,7 +991,7 @@ export const cotmCalculator: Calculator = {
       let paths: { coords: LatLon[]; quality: "good" | "marginal" | "fail" | "plain" }[] = [{ coords: state.route, quality: "plain" }];
       let ring: { center: LatLon; radiusM: number } | undefined;
       if (state.mode === "link") {
-        state.stations.forEach((st, i) => points.push({ lat: st.lat, lon: st.lon, label: stName(i), heightM: h(state.fields.sHeight) }));
+        state.stations.forEach((st, i) => points.push({ lat: st.lat, lon: st.lon, label: stName(i), heightM: h(st.height || state.fields.sHeight), fields: stationFields(i) }));
         if (linkSteps?.length) {
           const steps = linkSteps;
           paths = routeRuns(steps).map((r) => ({ coords: steps.slice(r.from, r.to + 1).map((x) => x.at), quality: r.quality }));
@@ -886,7 +1016,8 @@ export const cotmCalculator: Calculator = {
       ];
       const marks = [
         ...state.checkpoints.map((c, i) => ({ lat: c.lat, lon: c.lon, label: cpName(i) })),
-        ...(state.route.length === 1 ? [{ ...state.route[0], label: "Start" }] : []),
+        ...(state.route.length ? [{ ...state.route[0], label: "Start", kind: "start" as const }] : []),
+        ...(state.route.length > 1 ? [{ ...state.route.at(-1)!, label: "End", kind: "end" as const }] : []),
       ];
       return {
         title: "Comms on the Move",
@@ -901,6 +1032,10 @@ export const cotmCalculator: Calculator = {
           else if (id === "play") togglePlay();
         },
         onMapClick: (p: LatLon) => tapAt(p),
+        // A station's 3D editor: changes land as if made in its 2D editor.
+        onEdit: (i: number, values: Record<string, string>) => {
+          if (state.mode === "link" && state.stations[i]) applyStation(i, values);
+        },
         marks,
         points,
         links,
@@ -1008,13 +1143,13 @@ export const cotmCalculator: Calculator = {
       if (spotIndex >= count - 1) spotIndex = 0;
       const b = form.querySelector('[data-action="play"]');
       if (b) b.innerHTML = `${rfIcon("close")}Stop`;
-      // About 30 seconds to drive the route in Link; coverage spots are fewer and slower to read.
+      // About a minute to drive the route in Link (some 200 steps); coverage spots are fewer and slower to read.
       playing = window.setInterval(() => {
         if (spotIndex >= spotCount() - 1) return stopPlay();
         spotIndex++;
         updateSlider();
         drawSpot();
-      }, state.mode === "link" ? 150 : 700);
+      }, state.mode === "link" ? 300 : 1100);
       view3d?.refresh();
     };
     for (const type of ["input", "change"]) out("results").addEventListener(type, (e) => e.stopPropagation());

@@ -656,7 +656,7 @@ export function open3DView(first: Scene3D): View3D {
     for (const m of marks) m.remove();
     marks = (scene.marks ?? []).map((p) => {
       const pin = document.createElement("div");
-      pin.className = "view3d-pin view3d-mark";
+      pin.className = `view3d-pin view3d-mark${p.kind ? ` view3d-${p.kind}` : ""}`;
       pin.textContent = p.label;
       return new maplibregl.Marker({ element: pin, anchor: "bottom" }).setLngLat([p.lon, p.lat]).addTo(map!);
     });

@@ -55,13 +55,19 @@ export interface RatedSpot {
 /** Ground heights at evenly spaced points from a to b, a end first. */
 export type ElevationsBetween = (a: LatLon, b: LatLon) => number[];
 
+/** A fixed station: where it is, and its own radio and antenna height when it doesn't use the shared ones. */
+export interface CotmStation extends LatLon {
+  radio?: EndRadio;
+  heightM?: number;
+}
+
 /** The link to each fixed station at each step along the route; the best one rates the step. */
-export function routeLink(steps: { d: number; at: LatLon }[], stations: LatLon[], r: CotmRadios, elevations: ElevationsBetween): RouteStep[] {
+export function routeLink(steps: { d: number; at: LatLon }[], stations: CotmStation[], r: CotmRadios, elevations: ElevationsBetween): RouteStep[] {
   const shared = { freqHz: r.freqHz, ...r.vehicle, fadeMarginDb: r.fadeMarginDb, environment: r.environment, model: r.model, k: r.k };
   return steps.map(({ d, at }) => {
     const links = stations.map((site) => {
       const distanceM = Math.max(1, distanceBetweenM(at, site));
-      return meshLink(shared, distanceM, r.vehicleHeightM, r.stationHeightM, distanceM >= 50 ? elevations(at, site) : undefined, 0, undefined, [r.vehicle, r.station]);
+      return meshLink(shared, distanceM, r.vehicleHeightM, site.heightM ?? r.stationHeightM, distanceM >= 50 ? elevations(at, site) : undefined, 0, undefined, [r.vehicle, site.radio ?? r.station]);
     });
     const margins = links.map((l) => l.marginDb);
     const best = margins.reduce((b, m, i) => (m > margins[b] ? i : b), 0);

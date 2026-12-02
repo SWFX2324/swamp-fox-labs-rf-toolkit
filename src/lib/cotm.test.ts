@@ -65,6 +65,19 @@ describe("comms on the move", () => {
     expect(runs[1].fromD).toBe(450);
   });
 
+  it("uses a station's own radio and height when it has them", () => {
+    const route = [
+      { lat: 33, lon: -80 },
+      { lat: 33.01, lon: -80 },
+    ];
+    const at = { lat: 33.2, lon: -80 };
+    const shared = routeLink(sampleRoute(route, 500), [at], radios(47, 47), () => Array(30).fill(0));
+    const own = routeLink(sampleRoute(route, 500), [{ ...at, radio: { ...radios().station, txPowerDbm: 37 } }], radios(47, 47), () => Array(30).fill(0));
+    expect(shared[0].marginDb - own[0].marginDb).toBeCloseTo(10, 1);
+    const taller = routeLink(sampleRoute(route, 500), [{ ...at, heightM: 30 }], radios(47, 47), () => Array(30).fill(0));
+    expect(taller[0].marginDb).toBeGreaterThan(shared[0].marginDb);
+  });
+
   it("rates the link by the weaker radio", () => {
     const route = [
       { lat: 33, lon: -80 },
