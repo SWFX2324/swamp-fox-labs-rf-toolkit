@@ -313,6 +313,7 @@ const template = (title: string) => `
     <label class="check view3d-los" data-v="losWrap" hidden><input type="checkbox" data-v="los" /> Line of sight</label>
     <button type="button" class="secondary" data-v="close">Close</button>
   </div>
+  <div class="view3d-tools" data-v="tools" hidden></div>
   <div class="view3d-map" data-v="map"><p class="view3d-loading" data-v="loading" role="status">Loading terrain…</p></div>
   <div class="view3d-foot">
     <span data-v="legend"></span>
@@ -633,13 +634,43 @@ export function open3DView(first: Scene3D): View3D {
     });
   };
 
+  // The page's tools for building the scene in 3D, and their status line.
+  const setTools = () => {
+    const box = el("tools");
+    const tools = scene.tools ?? [];
+    box.hidden = !tools.length;
+    if (!tools.length) return;
+    box.innerHTML = `${tools
+      .map((t) => `<button type="button" class="secondary" data-tool="${t.id}" aria-pressed="${!!t.pressed}"${t.disabled ? " disabled" : ""}>${t.label}</button>`)
+      .join("")}<span class="note" role="status">${scene.toolNote ?? ""}</span>`;
+  };
+  el("tools").addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-tool]");
+    if (b) scene.onTool?.(b.dataset.tool!);
+  });
+  setTools();
+  // Ground labels, redrawn with the scene.
+  let marks: maplibregl.Marker[] = [];
+  const setMarks = () => {
+    if (!map) return;
+    for (const m of marks) m.remove();
+    marks = (scene.marks ?? []).map((p) => {
+      const pin = document.createElement("div");
+      pin.className = "view3d-pin view3d-mark";
+      pin.textContent = p.label;
+      return new maplibregl.Marker({ element: pin, anchor: "bottom" }).setLngLat([p.lon, p.lat]).addTo(map!);
+    });
+  };
+
   // Brings everything on the 3D map in line with the current scene.
   const applyScene = () => {
+    setTools();
     if (!open || !ready || !map) return;
     (map.getSource("tracks") as maplibregl.GeoJSONSource).setData(groundTracks(scene));
     (map.getSource("ring") as maplibregl.GeoJSONSource).setData(ringData(scene));
     (map.getSource("paths") as maplibregl.GeoJSONSource).setData(pathData(scene));
     setOverlay();
+    setMarks();
     setMarkers();
     setLegend();
     setHint();
@@ -665,18 +696,20 @@ export function open3DView(first: Scene3D): View3D {
       const bounds = new maplibregl.LngLatBounds();
       for (const c of ringCoordinates(scene.ring.center, scene.ring.radiusM, 32)) bounds.extend(c);
       map.fitBounds(bounds, { padding: 40, maxZoom: 14, bearing: 0, pitch: 55, duration: 0 });
-    } else if (scene.points.length >= 2 || scene.paths?.length) {
+    } else if (scene.points.length >= 2 || (scene.paths ?? []).some((p) => p.coords.length > 1)) {
       const bounds = new maplibregl.LngLatBounds();
       for (const p of scene.points) bounds.extend([p.lon, p.lat]);
       for (const path of scene.paths ?? []) for (const c of path.coords) bounds.extend([c.lon, c.lat]);
       map.fitBounds(bounds, { padding: 90, maxZoom: 14, bearing: viewBearing(scene.points), pitch: 62, duration: 0 });
       // Tilted, the far side of a spread-out mesh falls off the top: step back a little.
-      if (scene.points.length > 2 && !scene.paths?.length) map.setZoom(map.getZoom() - 0.7);
+      if (scene.points.length > 2 && !(scene.paths ?? []).some((p) => p.coords.length > 1)) map.setZoom(map.getZoom() - 0.7);
     } else if (scene.points.length === 1) {
       map.jumpTo({ center: [scene.points[0].lon, scene.points[0].lat], zoom: 12.5, pitch: 62 });
     }
   };
   map.on("load", onReady);
+  // A tap on the terrain goes to the page, for adding points in 3D.
+  map.on("click", (e) => scene.onMapClick?.({ lat: e.lngLat.lat, lon: e.lngLat.lng }));
 
   // Terrain arrives tile by tile: once it settles, take down the loading note
   // and place the masts (and the line of sight) again on the final ground.

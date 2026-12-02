@@ -5,7 +5,7 @@
 
 import * as L from "leaflet";
 import type { Calculator } from ".";
-import { type Control3D, DATA_ATTRIBUTION, add3DControl, addClearControl, createMap, showDefaultView } from "./mapKit";
+import { type ClearControl, type Control3D, DATA_ATTRIBUTION, add3DControl, addClearControl, createMap, showDefaultView } from "./mapKit";
 import { PANE_ICONS, pane, setupMapFirst, sideToggles } from "./mapFirst";
 import { radioMarker } from "./radioIcon";
 import { twoTap } from "./twoTap";
@@ -32,6 +32,8 @@ import { linkLineStyle, linkQuality } from "../lib/linkLines";
 import type { Link3D, Point3D } from "../lib/scene3d";
 
 const KEY = "rf-toolkit:cotm";
+const ROUTES_KEY = "rf-toolkit:cotm-routes";
+const MAX_SAVED = 50;
 const PANES_KEY = "rf-toolkit:cotm-panes";
 const SIDES_KEY = "rf-toolkit:cotm-sides";
 const MAX_ROUTE_POINTS = 500;
@@ -46,6 +48,14 @@ interface Checkpoint {
   name: string;
   lat: number;
   lon: number;
+}
+
+/** A route saved by name, with its checkpoints. */
+interface SavedRoute {
+  name: string;
+  route: LatLon[];
+  checkpoints: Checkpoint[];
+  savedAt: number;
 }
 
 interface CotmState {
@@ -80,6 +90,30 @@ const okPoint = (p: unknown): p is LatLon => {
   return !!o && Number.isFinite(o.lat) && Number.isFinite(o.lon) && Math.abs(o.lat) <= 90 && Math.abs(o.lon) <= 180;
 };
 
+/** Named points from storage, checked one by one. */
+const named = (list: unknown, max: number): Checkpoint[] =>
+  (Array.isArray(list) ? list : [])
+    .filter(okPoint)
+    .slice(0, max)
+    .map((c) => ({ lat: c.lat, lon: c.lon, name: typeof (c as Checkpoint).name === "string" ? (c as Checkpoint).name.slice(0, 40) : "" }));
+const routePoints = (list: unknown): LatLon[] => (Array.isArray(list) ? list : []).filter(okPoint).slice(0, MAX_ROUTE_POINTS).map((p) => ({ lat: p.lat, lon: p.lon }));
+
+/** The saved routes, newest first, checked one by one. */
+function loadSavedRoutes(): SavedRoute[] {
+  let raw: unknown = [];
+  try {
+    raw = JSON.parse(localStorage.getItem(ROUTES_KEY) ?? "[]");
+  } catch {
+    // None.
+  }
+  return (Array.isArray(raw) ? raw : [])
+    .map((r) => r as Partial<SavedRoute>)
+    .filter((r) => typeof r?.name === "string" && r.name.trim())
+    .map((r) => ({ name: r.name!.slice(0, 40), route: routePoints(r.route), checkpoints: named(r.checkpoints, MAX_CHECKPOINTS), savedAt: Number(r.savedAt) || 0 }))
+    .filter((r) => r.route.length >= 2)
+    .slice(0, MAX_SAVED);
+}
+
 /** The saved state, checked field by field. */
 function loadState(): CotmState {
   let raw: Record<string, unknown> = {};
@@ -91,12 +125,7 @@ function loadState(): CotmState {
   const fields: Record<string, string> = { ...FIELD_DEFAULTS };
   const f = (raw.fields ?? {}) as Record<string, unknown>;
   for (const k of Object.keys(FIELD_DEFAULTS)) if (typeof f[k] === "string") fields[k] = (f[k] as string).slice(0, 40);
-  const route = (Array.isArray(raw.route) ? raw.route : []).filter(okPoint).slice(0, MAX_ROUTE_POINTS).map((p) => ({ lat: p.lat, lon: p.lon }));
-  const named = (list: unknown, max: number) =>
-    (Array.isArray(list) ? list : [])
-      .filter(okPoint)
-      .slice(0, max)
-      .map((c) => ({ lat: c.lat, lon: c.lon, name: typeof (c as Checkpoint).name === "string" ? (c as Checkpoint).name.slice(0, 40) : "" }));
+  const route = routePoints(raw.route);
   const checkpoints = named(raw.checkpoints, MAX_CHECKPOINTS);
   const stations = named(raw.stations, MAX_STATIONS);
   // Before several stations: one site, named in the fields.
@@ -121,7 +150,13 @@ const template = `
         <button type="button" class="secondary danger-link" data-action="clearRoute">Clear route</button>
       </div>
       <input type="file" data-out="picker" accept=".kml,.kmz,.gpx,.zip,.cot,.xml" hidden />
-      <p class="note" data-out="routeInfo"></p>`)}
+      <p class="note" data-out="routeInfo"></p>
+      <div class="cotm-save">
+        <input type="text" data-out="saveName" maxlength="40" placeholder="Route name" aria-label="Route name" autocomplete="off" />
+        <button type="button" class="secondary" data-action="saveRoute">Save route</button>
+      </div>
+      <p class="rs-label" data-out="savedHead">Saved routes</p>
+      <ul class="cp-list saved-routes" data-out="saved"></ul>`)}
     ${pane("checkpoints", "sites", "Checkpoints", `
       <ul class="cp-list" data-out="cps"></ul>
       <div class="cotm-tools"><button type="button" class="secondary" data-action="addCp">${rfIcon("pin")}<span>Add checkpoint</span></button></div>`)}
@@ -198,6 +233,7 @@ export const cotmCalculator: Calculator = {
     // The coverage image now on the map, for the 3D view.
     let overlay3d: { url: string; bounds: { north: number; south: number; east: number; west: number } } | undefined;
     let view3d: Control3D | undefined;
+    let clearControl: ClearControl | undefined;
     let running: AbortController | undefined;
     // The last results, cleared when what they depend on changes.
     let linkSteps: RouteStep[] | undefined;
@@ -214,6 +250,7 @@ export const cotmCalculator: Calculator = {
     };
     const hint = (t: string) => {
       out("hint").textContent = t;
+      view3d?.refresh();
     };
     const distText = (m: number) => {
       const v = fromMeters(m, du);
@@ -286,6 +323,7 @@ export const cotmCalculator: Calculator = {
       if (!map) return;
       layers?.remove();
       layers = L.layerGroup().addTo(map);
+      clearControl?.setVisible(state.route.length > 0 || state.checkpoints.length > 0 || state.stations.length > 0);
       const pts = state.route.map((p) => [p.lat, p.lon] as [number, number]);
       if (linkSteps && state.mode === "link") {
         for (const run of routeRuns(linkSteps)) {
@@ -348,21 +386,27 @@ export const cotmCalculator: Calculator = {
       }
       form.querySelector<HTMLElement>('[data-action="draw"] span')!.textContent = tool === "draw" ? "Done" : "Draw route";
       out("map").classList.toggle("placing", !!tool);
+      view3d?.refresh();
     };
 
     const initMap = () => {
       if (map || !form.isConnected) return;
       map = createMap(out("map"), fitAll, { taskbar: true });
       map.attributionControl.addAttribution(DATA_ATTRIBUTION);
-      addClearControl(map, "the route", () => {
+      clearControl = addClearControl(map, "the route", () => {
         state.route = [];
         state.checkpoints = [];
         state.stations = [];
         routeChanged();
         renderStations();
       }, () => "Clear the route, checkpoints and stations");
-      map.on("click", (e: L.LeafletMouseEvent) => {
-        const p = { lat: e.latlng.lat, lon: e.latlng.lng };
+      map.on("click", (e: L.LeafletMouseEvent) => tapAt({ lat: e.latlng.lat, lon: e.latlng.lng }));
+      view3d = add3DControl(map, scene3d);
+      fitAll(map);
+      drawMap();
+    };
+    // A tap on the 2D or 3D map: add a route point, a checkpoint, or a station, by the tool that's on.
+    const tapAt = (p: LatLon) => {
         if (tool === "draw") {
           if (state.route.length >= MAX_ROUTE_POINTS) return hint(`Up to ${MAX_ROUTE_POINTS} route points.`);
           state.route.push(p);
@@ -380,10 +424,6 @@ export const cotmCalculator: Calculator = {
           setTool("");
           stationsChanged();
         }
-      });
-      view3d = add3DControl(map, scene3d);
-      fitAll(map);
-      drawMap();
     };
     const waitForPage = () => (form.isConnected ? initMap() : setTimeout(waitForPage, 50));
     waitForPage();
@@ -454,12 +494,67 @@ export const cotmCalculator: Calculator = {
       drawMap();
     };
 
+    // ---- Saved routes ----
+    let saved = loadSavedRoutes();
+    const writeSaved = () => {
+      try {
+        localStorage.setItem(ROUTES_KEY, JSON.stringify(saved));
+        return true;
+      } catch {
+        hint("This browser wouldn't save the route.");
+        return false;
+      }
+    };
+    const renderSaved = () => {
+      out("savedHead").hidden = !saved.length;
+      out("saved").innerHTML = saved
+        .map((r, i) => `<li data-saved="${i}"><button type="button" class="saved-load" data-action="loadRoute"><span class="saved-name">${escapeHtml(r.name)}</span><span class="cp-dist">${distText(routeLengthM(r.route))}${r.checkpoints.length ? ` · ${r.checkpoints.length} CP` : ""}</span></button><button type="button" class="secondary icon-btn" data-action="delRoute" aria-label="Delete ${escapeHtml(r.name)}">${rfIcon("close")}</button></li>`)
+        .join("");
+      for (const b of out("saved").querySelectorAll<HTMLButtonElement>('[data-action="delRoute"]')) {
+        const i = Number(b.closest<HTMLElement>("[data-saved]")!.dataset.saved);
+        twoTap(b, "Tap again to delete", () => {
+          saved.splice(i, 1);
+          writeSaved();
+          renderSaved();
+        });
+      }
+      form.querySelector<HTMLButtonElement>('[data-action="saveRoute"]')!.disabled = state.route.length < 2;
+    };
+    form.querySelector('[data-action="saveRoute"]')!.addEventListener("click", () => {
+      if (state.route.length < 2) return hint("Draw or import a route first.");
+      const box = out("saveName") as HTMLInputElement;
+      const name = box.value.trim().slice(0, 40) || `Route ${saved.length + 1}`;
+      const had = saved.some((r) => r.name.toLowerCase() === name.toLowerCase());
+      saved = [
+        { name, route: state.route.map((p) => ({ ...p })), checkpoints: state.checkpoints.map((c) => ({ ...c })), savedAt: Date.now() },
+        ...saved.filter((r) => r.name.toLowerCase() !== name.toLowerCase()),
+      ].slice(0, MAX_SAVED);
+      if (!writeSaved()) return;
+      box.value = name;
+      renderSaved();
+      hint(`${had ? "Updated" : "Saved"} "${name}"${state.checkpoints.length ? ` with ${state.checkpoints.length} ${state.checkpoints.length === 1 ? "checkpoint" : "checkpoints"}` : ""}.`);
+    });
+    out("saved").addEventListener("click", (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-action="loadRoute"]');
+      if (!b) return;
+      const r = saved[Number(b.closest<HTMLElement>("[data-saved]")!.dataset.saved)];
+      if (!r) return;
+      state.route = r.route.map((p) => ({ ...p }));
+      state.checkpoints = r.checkpoints.map((c) => ({ ...c }));
+      (out("saveName") as HTMLInputElement).value = r.name;
+      setTool("");
+      routeChanged();
+      if (map) fitAll(map);
+      hint(`Loaded "${r.name}".`);
+    });
+
     const routeChanged = () => {
       sortCheckpoints();
       resultsStale();
       save();
       renderRouteInfo();
       renderCheckpoints();
+      renderSaved();
       drawMap();
     };
     const checkpointsChanged = () => {
@@ -520,12 +615,14 @@ export const cotmCalculator: Calculator = {
     const stepNear = (d: number) => linkSteps?.reduce((a, b) => (Math.abs(b.d - d) < Math.abs(a.d - d) ? b : a));
     const status = (t: string) => {
       out("status").textContent = t;
+      view3d?.refresh();
     };
     const stopPlay = () => {
       if (playing !== undefined) clearInterval(playing);
       playing = undefined;
       const b = form.querySelector('[data-action="play"]');
       if (b) b.innerHTML = `${rfIcon("chevronRight")}Play`;
+      view3d?.refresh();
     };
     // Results no longer match the inputs.
     const resultsStale = () => {
@@ -741,6 +838,16 @@ export const cotmCalculator: Calculator = {
           <input type="range" data-out="slider" min="0" max="0" step="1" value="0" aria-label="${label}" />
         </div>`;
 
+    // What the 3D view says about the vehicle's spot, like the slider's heading.
+    const stepNote = () => {
+      if (state.mode === "link") {
+        const s = linkSteps?.[spotIndex];
+        return s ? `${distText(s.d)}: ${heardText(s)}` : "";
+      }
+      const s = spots[spotIndex];
+      return s ? `${distText(s.d)}: ${Math.round(goodShare(s) * 100)}% of ${distText(s.samples.radiusM)} radius good` : "";
+    };
+
     // ---- 3D view: the route on the terrain, the stations, and the vehicle at the slider's spot ----
     const scene3d = () => {
       const s = getSettings();
@@ -768,8 +875,33 @@ export const cotmCalculator: Calculator = {
         points.push({ ...spot.samples.site, label: "Vehicle", heightM: h(state.fields.vHeight) });
         ring = { center: spot.samples.site, radiusM: spot.samples.radiusM };
       }
+      const results = spotCount() > 0;
+      const tools = [
+        { id: "draw", label: tool === "draw" ? "Done" : "Draw route", pressed: tool === "draw" },
+        { id: "undo", label: "Undo point", disabled: !state.route.length },
+        { id: "cp", label: "Add checkpoint", pressed: tool === "cp", disabled: state.route.length < 2 || state.checkpoints.length >= MAX_CHECKPOINTS },
+        ...(state.mode === "link" ? [{ id: "site", label: "Add station", pressed: tool === "site", disabled: state.stations.length >= MAX_STATIONS }] : []),
+        { id: "run", label: "Run analysis" },
+        ...(results ? [{ id: "play", label: playing !== undefined ? "Stop" : "Play", pressed: playing !== undefined }] : []),
+      ];
+      const marks = [
+        ...state.checkpoints.map((c, i) => ({ lat: c.lat, lon: c.lon, label: cpName(i) })),
+        ...(state.route.length === 1 ? [{ ...state.route[0], label: "Start" }] : []),
+      ];
       return {
         title: "Comms on the Move",
+        tools,
+        toolNote: out("status").textContent || out("hint").textContent || (results ? stepNote() : "Draw a route here or on the 2D map, then Run analysis."),
+        onTool: (id: string) => {
+          if (id === "draw" || id === "cp" || id === "site") setTool(id);
+          else if (id === "undo") {
+            state.route.pop();
+            routeChanged();
+          } else if (id === "run") void run();
+          else if (id === "play") togglePlay();
+        },
+        onMapClick: (p: LatLon) => tapAt(p),
+        marks,
         points,
         links,
         paths,
@@ -866,12 +998,16 @@ export const cotmCalculator: Calculator = {
         drawSpot();
         return;
       }
-      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-action="play"]');
+      if ((e.target as HTMLElement).closest('[data-action="play"]')) togglePlay();
+    });
+    // Play drives the vehicle along the route; Stop holds it where it is.
+    const togglePlay = () => {
       const count = spotCount();
-      if (!b || !count) return;
+      if (!count) return;
       if (playing !== undefined) return stopPlay();
       if (spotIndex >= count - 1) spotIndex = 0;
-      b.innerHTML = `${rfIcon("close")}Stop`;
+      const b = form.querySelector('[data-action="play"]');
+      if (b) b.innerHTML = `${rfIcon("close")}Stop`;
       // About 30 seconds to drive the route in Link; coverage spots are fewer and slower to read.
       playing = window.setInterval(() => {
         if (spotIndex >= spotCount() - 1) return stopPlay();
@@ -879,7 +1015,8 @@ export const cotmCalculator: Calculator = {
         updateSlider();
         drawSpot();
       }, state.mode === "link" ? 150 : 700);
-    });
+      view3d?.refresh();
+    };
     for (const type of ["input", "change"]) out("results").addEventListener(type, (e) => e.stopPropagation());
 
     // ---- Inputs ----
@@ -908,6 +1045,7 @@ export const cotmCalculator: Calculator = {
     renderRouteInfo();
     renderCheckpoints();
     renderStations();
+    renderSaved();
     renderResults();
     setupMapFirst(form, { panesKey: PANES_KEY, sidesKey: SIDES_KEY, rightName: "results" });
     return form;

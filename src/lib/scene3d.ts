@@ -44,6 +44,15 @@ export interface Scene3D {
   paths?: { coords: LatLon[]; quality: "good" | "marginal" | "fail" | "plain" }[];
   /** A circle to outline on the ground, such as the coverage radius. */
   ring?: { center: LatLon; radiusM: number };
+  /** Flat labels on the ground, such as checkpoints; not dragged or edited. */
+  marks?: (LatLon & { label: string })[];
+  /** Buttons along the top of the view, for building the scene there; each calls onTool. */
+  tools?: { id: string; label: string; pressed?: boolean; disabled?: boolean }[];
+  onTool?: (id: string) => void;
+  /** A line of status by the tools, such as what a tap on the map will do. */
+  toolNote?: string;
+  /** Called with a plain tap or click on the terrain. */
+  onMapClick?: (p: LatLon) => void;
   /** Called with the values changed in a site's pop-up editor. */
   onEdit?: (index: number, values: Record<string, string>) => void;
   /** Called when a point is dragged to a new spot in the 3D view. */

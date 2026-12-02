@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.14",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "Comms on the Move: build and run it in 3D. Draw the route, add checkpoints and stations, run, and play, all from the 3D view.",
+          "Comms on the Move: save routes by name with their checkpoints, and load them again from the Route pane."
+        ],
+        "fix": [
+          "Comms on the Move: Clear map works."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.13",
       "date": "2026-12-01",
       "notes": {
