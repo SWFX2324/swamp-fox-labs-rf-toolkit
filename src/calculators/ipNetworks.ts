@@ -33,13 +33,13 @@ const MAX_ROWS = 20;
 
 type Tab = "subnet" | "split" | "osi" | "cabling" | "addressing" | "switching" | "ports";
 const TABS: [Tab, string][] = [
-  ["subnet", "Subnet"],
-  ["split", "VLAN"],
   ["osi", "OSI model"],
   ["cabling", "Cabling"],
   ["addressing", "Addressing"],
   ["switching", "Switching"],
   ["ports", "Ports"],
+  ["subnet", "Subnetting"],
+  ["split", "VLANs"],
 ];
 
 interface State {
@@ -54,7 +54,7 @@ interface State {
 }
 
 const DEFAULTS: State = {
-  tab: "subnet",
+  tab: "osi",
   mode: "prefix",
   ip: "192.168.10.77",
   prefix: "/27",
@@ -111,7 +111,7 @@ function subnetTable(s: Subnet): string {
     ["Network address", `${formatIp(s.network)}/${s.prefix}`],
     ["First usable", formatIp(s.first)],
     ["Last usable", formatIp(s.last)],
-    ["Broadcast", s.prefix >= 31 ? "None (point-to-point or single host)" : formatIp(s.broadcast)],
+    ["Broadcast", s.prefix >= 31 ? "None" : formatIp(s.broadcast)],
     ["Subnet mask", `${formatIp(s.mask)} (/${s.prefix})`],
     ["Wildcard mask", formatIp(s.wildcard)],
     ["Usable hosts", n(s.usable)],
@@ -122,15 +122,23 @@ function subnetTable(s: Subnet): string {
   return `<table class="ledger ipn-ledger"><tbody>${rows.map(([k, v]) => `<tr><th>${k}</th><td class="mono">${escapeHtml(v)}</td></tr>`).join("")}</tbody></table>`;
 }
 
+/** Gives each cell its column's heading, so phones can show a table row as a stacked card. */
+function labelCells(root: HTMLElement) {
+  for (const table of root.querySelectorAll<HTMLTableElement>("table.ipn-stack")) {
+    const heads = [...table.querySelectorAll("thead th")].map((th) => th.textContent ?? "");
+    for (const tr of table.querySelectorAll("tbody tr")) [...tr.children].forEach((td, i) => td.setAttribute("data-label", heads[i] ?? ""));
+  }
+}
+
 // ---- References ----
 
 const OSI = [
   { n: 7, name: "Application", pdu: "Data", what: "What the user's software talks to the network through.", eg: "HTTP, HTTPS, DNS, DHCP, SSH, FTP, SMTP, SNMP", gear: "Hosts, firewalls", g: "app" },
   { n: 6, name: "Presentation", pdu: "Data", what: "Formats, encryption and compression.", eg: "TLS, JPEG, ASCII", gear: "Hosts", g: "app" },
   { n: 5, name: "Session", pdu: "Data", what: "Opens, keeps and closes conversations.", eg: "NetBIOS, RPC", gear: "Hosts", g: "app" },
-  { n: 4, name: "Transport", pdu: "Segment (TCP) or datagram (UDP)", what: "End to end delivery, ports, and for TCP, reliability.", eg: "TCP, UDP", gear: "Hosts, firewalls", g: "tr" },
+  { n: 4, name: "Transport", pdu: "Segment / datagram", what: "End to end delivery, ports, and for TCP, reliability.", eg: "TCP, UDP", gear: "Hosts, firewalls", g: "tr" },
   { n: 3, name: "Network", pdu: "Packet", what: "Logical addressing and routing between networks.", eg: "IPv4, IPv6, ICMP, OSPF", gear: "Routers, layer 3 switches", g: "net" },
-  { n: 2, name: "Data link", pdu: "Frame", what: "Delivery on the local network by MAC address.", eg: "Ethernet, 802.11 Wi-Fi, ARP, VLANs (802.1Q), STP", gear: "Switches, bridges, access points", g: "link" },
+  { n: 2, name: "Data link", pdu: "Frame", what: "Delivery on the local network by MAC address.", eg: "Ethernet, 802.11 Wi‑Fi, ARP, VLANs (802.1Q), STP", gear: "Switches, bridges, access points", g: "link" },
   { n: 1, name: "Physical", pdu: "Bits", what: "Signals on the wire, fiber or air.", eg: "Copper, fiber, radio; RJ45, connectors", gear: "Cables, hubs, repeaters", g: "link" },
 ];
 
@@ -195,6 +203,14 @@ const CABLES: [name: string, kind: "copper" | "fiber", bandwidth: string, range:
   ["Single-mode fiber", "fiber", "10–100 Gb/s", "10 km · 40 km and more"],
 ];
 
+// The PoE standards: power the switch puts out per port, and what reaches the device after cable loss.
+const POE: [standard: string, name: string, pse: string, pd: string, pairs: string, use: string][] = [
+  ["802.3af (Type 1)", "PoE", "15.4 W", "12.95 W", "2", "Phones, basic cameras"],
+  ["802.3at (Type 2)", "PoE+", "30 W", "25.5 W", "2", "Wi-Fi access points, PTZ cameras"],
+  ["802.3bt (Type 3)", "PoE++", "60 W", "51 W", "4", "Multi-radio access points, small displays"],
+  ["802.3bt (Type 4)", "PoE++", "90 W", "71.3 W", "4", "Displays, laptops, lighting"],
+];
+
 const PIN_USE = ["TX+", "TX−", "RX+", "", "", "RX−", "", ""];
 
 function cablingView(): string {
@@ -221,8 +237,15 @@ function cablingView(): string {
       </dl>
     </section>
     <section class="card">
+      <h2 class="ipn-h">Power over Ethernet</h2>
+      <div class="ipn-scroll"><table class="ledger ipn-wide ipn-stack ipn-poe">
+        <thead><tr><th>Standard</th><th>Name</th><th>At the switch</th><th>At the device</th><th>Pairs</th><th>Typical use</th></tr></thead>
+        <tbody>${POE.map(([std, name, pse, pd, pairs, use]) => `<tr><td class="mono">${std}</td><td><b>${name}</b></td><td class="mono">${pse}</td><td class="mono">${pd}</td><td class="mono">${pairs}</td><td>${use}</td></tr>`).join("")}</tbody>
+      </table></div>
+    </section>
+    <section class="card">
       <h2 class="ipn-h">Cable types</h2>
-      <div class="ipn-scroll"><table class="ledger ipn-wide ipn-cables">
+      <div class="ipn-scroll"><table class="ledger ipn-wide ipn-stack ipn-cables">
         <thead><tr><th>Cable</th><th>Bandwidth</th><th>Range</th></tr></thead>
         <tbody>${CABLES.map(([name, kind, bw, range]) => `<tr><td><b>${name}</b> <span class="ipn-kind ipn-${kind}">${kind === "fiber" ? "Fiber" : "Copper"}</span></td><td class="mono">${bw}</td><td class="mono">${range}</td></tr>`).join("")}</tbody>
       </table></div>
@@ -242,7 +265,7 @@ function addressingView(currentPrefix?: number): string {
   return `
     <section class="card">
       <h2 class="ipn-h">Address classes</h2>
-      <div class="ipn-scroll"><table class="ledger ipn-wide">
+      <div class="ipn-scroll"><table class="ledger ipn-wide ipn-stack">
         <thead><tr><th>Class</th><th>First octet</th><th>Range</th><th>Default mask</th><th>Private range</th><th>Use</th></tr></thead>
         <tbody>${classes.map((r) => `<tr>${r.map((c, i) => `<td${i > 0 && i < 5 ? ' class="mono"' : ""}>${c}</td>`).join("")}</tr>`).join("")}</tbody>
       </table></div>
@@ -322,7 +345,7 @@ function portsView(): string {
   return `
     <section class="card">
       <h2 class="ipn-h">Common ports</h2>
-      <div class="ipn-scroll"><table class="ledger ipn-wide">
+      <div class="ipn-scroll"><table class="ledger ipn-wide ipn-stack">
         <thead><tr><th>Port</th><th>Transport</th><th>Service</th><th>What it's for</th></tr></thead>
         <tbody>${PORTS.map(([p, t, s, w]) => `<tr><td class="mono">${p}</td><td>${t}</td><td><b>${s}</b></td><td>${w}</td></tr>`).join("")}</tbody>
       </table></div>
@@ -429,12 +452,13 @@ export const ipNetworksCalculator: Calculator = {
       if (!r.subnets.length) return;
       const used = r.subnets.reduce((t, s) => t + s.subnet.total, 0);
       out.innerHTML = `
-        <div class="ipn-scroll"><table class="ledger ipn-wide ipn-split">
+        <div class="ipn-scroll"><table class="ledger ipn-wide ipn-stack ipn-split">
           <thead><tr><th>VLAN</th><th>Users</th><th>Network</th><th>Usable range</th><th>Broadcast</th><th>Mask</th></tr></thead>
           <tbody>${r.subnets.map((s) => `<tr><td><b>${escapeHtml(s.name)}</b></td><td class="mono">${n(s.hosts)} of ${n(s.subnet.usable)}</td><td class="mono">${cidr(s.subnet)}</td><td class="mono">${formatIp(s.subnet.first)} – ${formatIp(s.subnet.last)}</td><td class="mono">${formatIp(s.subnet.broadcast)}</td><td class="mono">${formatIp(s.subnet.mask)}</td></tr>`).join("")}</tbody>
         </table></div>
         <div class="ipn-use" role="img" aria-label="${n(used)} of ${n(whole.total)} addresses used">${r.subnets.map((s) => `<span style="flex-grow:${s.subnet.total}" title="${escapeHtml(s.name)} ${cidr(s.subnet)}"></span>`).join("")}<span class="free" style="flex-grow:${whole.total - used}"></span></div>
 `;
+      labelCells(out);
     };
 
     // ---- Tabs ----
@@ -454,6 +478,7 @@ export const ipNetworksCalculator: Calculator = {
         : t === "switching" ? switchingView()
         : portsView();
       for (const input of view.querySelectorAll<HTMLInputElement>("input[name]")) input.value = state[input.name as "ip" | "prefix" | "netIp" | "users" | "base"] ?? "";
+      labelCells(view);
       if (t === "subnet") renderSubnet();
       if (t === "split") {
         renderRows();

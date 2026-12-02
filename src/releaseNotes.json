@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.19",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "IP Networks: Power over Ethernet standards on the Cabling page.",
+          "IP Networks: sections now run OSI model, Cabling, Addressing, Switching, Ports, Subnetting, VLANs."
+        ],
+        "fix": [
+          "IP Networks on phones: tables show one card per row, the address bits fit on one line, and labels no longer wrap."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.18",
       "date": "2026-12-01",
       "notes": {
