@@ -536,23 +536,30 @@ export const cotmCalculator: Calculator = {
         state.stations.splice(i, 1);
         stationsChanged();
       });
+    const checkpointFields = (i: number): EditField[] => [
+      { key: "name", label: "Name", value: state.checkpoints[i].name, type: "text", placeholder: `CP${i + 1}` },
+      { key: "note", label: "Note", value: state.checkpoints[i].note ?? "", type: "text", placeholder: "Optional" },
+    ];
+    // Only the fields given change: the 3D editor sends just what was edited.
+    const applyCheckpoint = (i: number, v: Record<string, string>) => {
+      const c = state.checkpoints[i];
+      if (!c) return;
+      if (v.name !== undefined) c.name = v.name.slice(0, 40);
+      if (v.note !== undefined) {
+        if (v.note) c.note = v.note.slice(0, 120);
+        else delete c.note;
+      }
+      save();
+      renderCheckpoints();
+      drawMap();
+      renderResults();
+    };
     const openCheckpointEditor = (i: number, m: L.Marker) => {
       const c = state.checkpoints[i];
       const d = projectOnRoute(state.route, c).d;
       const where = linkSteps && state.mode === "link" ? stepNear(d) : undefined;
       const sub = `${distText(d)} along the route${where ? ` · ${escapeHtml(heardText(where))}` : ""}`;
-      openEditor(m, cpName(i), sub, [
-        { key: "name", label: "Name", value: c.name, type: "text", placeholder: `CP${i + 1}` },
-        { key: "note", label: "Note", value: c.note ?? "", type: "text", placeholder: "Optional" },
-      ], (v) => {
-        c.name = (v.name ?? "").slice(0, 40);
-        if (v.note) c.note = v.note.slice(0, 120);
-        else delete c.note;
-        save();
-        renderCheckpoints();
-        drawMap();
-        renderResults();
-      }, () => {
+      openEditor(m, cpName(i), sub, checkpointFields(i), (v) => applyCheckpoint(i, v), () => {
         state.checkpoints.splice(i, 1);
         checkpointsChanged();
       });
@@ -1015,7 +1022,7 @@ export const cotmCalculator: Calculator = {
         ...(results ? [{ id: "play", label: playing !== undefined ? "Stop" : "Play", pressed: playing !== undefined }] : []),
       ];
       const marks = [
-        ...state.checkpoints.map((c, i) => ({ lat: c.lat, lon: c.lon, label: cpName(i) })),
+        ...state.checkpoints.map((c, i) => ({ lat: c.lat, lon: c.lon, label: cpName(i), fields: checkpointFields(i) })),
         ...(state.route.length ? [{ ...state.route[0], label: "Start", kind: "start" as const }] : []),
         ...(state.route.length > 1 ? [{ ...state.route.at(-1)!, label: "End", kind: "end" as const }] : []),
       ];
@@ -1032,6 +1039,10 @@ export const cotmCalculator: Calculator = {
           else if (id === "play") togglePlay();
         },
         onMapClick: (p: LatLon) => tapAt(p),
+        // Checkpoints come first among the ground labels.
+        onEditMark: (i: number, values: Record<string, string>) => {
+          if (state.checkpoints[i]) applyCheckpoint(i, values);
+        },
         // A station's 3D editor: changes land as if made in its 2D editor.
         onEdit: (i: number, values: Record<string, string>) => {
           if (state.mode === "link" && state.stations[i]) applyStation(i, values);

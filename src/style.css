@@ -1043,7 +1043,8 @@ button.armed:not(.taskbar-btn) { color: var(--critical); background: transparent
 .view3d-tools button { min-height: 34px; padding: 4px 12px; font-size: 13px; }
 .view3d-tools button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
 .view3d-tools .note { margin: 0 0 0 4px; font-size: 12.5px; flex: 1 1 200px; }
-.view3d-mark { background: var(--accent); color: #fff; border-color: transparent; font-size: 11px; padding: 1px 6px; pointer-events: none; }
+.view3d-pin.view3d-mark { background: var(--accent); color: #fff; border-color: transparent; font-size: 11px; padding: 1px 6px; pointer-events: none; }
+.view3d-pin.view3d-mark.editable { pointer-events: auto; cursor: pointer; }
 .view3d-pin {
   padding: 2px 7px; border-radius: 6px; font: 600 12px/1.4 system-ui, sans-serif;
   background: var(--card); color: var(--text); border: 1px solid var(--border);
@@ -2160,8 +2161,8 @@ div.hl-row { grid-template-columns: minmax(0, 1fr) auto 14px; }
 .route-flag svg { display: block; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .5)); }
 .route-flag span { position: absolute; left: 20px; top: 13px; padding: 0 5px; border-radius: 4px; font: 700 10.5px/1.5 system-ui, sans-serif; white-space: nowrap; color: #fff; background: #0b0b0b; box-shadow: 0 0 0 1px #fff; }
 .route-start span { background: #1f9d55; }
-.view3d-start { background: #1f9d55; }
-.view3d-end { background: #0b0b0b; box-shadow: 0 0 0 1px #fff; }
+.view3d-pin.view3d-start { background: #1f9d55; color: #fff; }
+.view3d-pin.view3d-end { background: #0b0b0b; color: #fff; box-shadow: 0 0 0 1px #fff; }
 .map-editor-popup .leaflet-popup-content { margin: 12px 14px; }
 .map-editor { display: flex; flex-direction: column; gap: 8px; }
 .map-editor h3 { margin: 0; font-size: 14px; }

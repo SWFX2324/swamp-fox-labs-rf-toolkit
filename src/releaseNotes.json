@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.16",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "Comms on the Move: tap a checkpoint's label in 3D to rename it or add a note."
+        ],
+        "fix": [
+          "3D view: Start, End and checkpoint labels are readable in light mode."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.15",
       "date": "2026-12-01",
       "notes": {

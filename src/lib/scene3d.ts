@@ -44,8 +44,10 @@ export interface Scene3D {
   paths?: { coords: LatLon[]; quality: "good" | "marginal" | "fail" | "plain" }[];
   /** A circle to outline on the ground, such as the coverage radius. */
   ring?: { center: LatLon; radiusM: number };
-  /** Flat labels on the ground, such as checkpoints; not dragged or edited. */
-  marks?: (LatLon & { label: string; kind?: "start" | "end" })[];
+  /** Flat labels on the ground, such as checkpoints; editable when they have fields. */
+  marks?: (LatLon & { label: string; kind?: "start" | "end"; fields?: EditField[] })[];
+  /** Called with the values changed in a ground label's editor, by its index in marks. */
+  onEditMark?: (index: number, values: Record<string, string>) => void;
   /** Buttons along the top of the view, for building the scene there; each calls onTool. */
   tools?: { id: string; label: string; pressed?: boolean; disabled?: boolean }[];
   onTool?: (id: string) => void;

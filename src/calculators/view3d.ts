@@ -14,7 +14,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { distanceBetweenM } from "../lib/geo";
 import { linkLineOrder, type LinkLineStyle } from "../lib/linkLines";
 import { OVERLAY_MAX_ZOOM, OVERLAY_URL, SENTINEL_MAX_ZOOM, SENTINEL_URL, USGS_MAX_ZOOM, USGS_URL } from "../lib/offlineArea";
-import { LINK_SAMPLES, type Scene3D, lineOfSightHeights, linkSamples, ringCoordinates, viewBearing } from "../lib/scene3d";
+import { type EditField, LINK_SAMPLES, type Scene3D, lineOfSightHeights, linkSamples, ringCoordinates, viewBearing } from "../lib/scene3d";
 import { TILE_URL } from "../lib/terrainTiles";
 import { linkLegend } from "./linkLine";
 import { OSM_ATTRIBUTION, OVERLAY_ATTRIBUTION, SENTINEL_ATTRIBUTION, USGS_ATTRIBUTION } from "./mapKit";
@@ -518,16 +518,15 @@ export function open3DView(first: Scene3D): View3D {
   // A site's pop-up editor: its fields as a small form; Apply sends what changed.
   let editor: { remove(): void } | undefined;
   // Opens the editor for a site beside its label (or along the bottom on a phone).
-  const openEditor = (i: number, marker: maplibregl.Marker) => {
-    const p = scene.points[i];
-    if (!map || !p?.fields?.length || !scene.onEdit) return;
+  const openEditor = (title_: string, fields: EditField[], onApply: (changed: Record<string, string>) => void, marker: maplibregl.Marker) => {
+    if (!map || !fields.length) return;
     editor?.remove();
     const form = document.createElement("form");
     form.className = "view3d-editor";
     const title = document.createElement("h3");
-    title.textContent = p.label; // user text
+    title.textContent = title_; // user text
     form.append(title);
-    const inputs = p.fields.map((f) => {
+    const inputs = fields.map((f) => {
       const label = document.createElement("label");
       label.textContent = f.label;
       const wrap = document.createElement("span");
@@ -566,7 +565,7 @@ export function open3DView(first: Scene3D): View3D {
       for (const { f, input } of inputs) if (input.value.trim() !== f.value) changed[f.key] = input.value.trim();
       editor?.remove();
       editor = undefined;
-      if (Object.keys(changed).length) scene.onEdit?.(i, changed);
+      if (Object.keys(changed).length) onApply(changed);
     });
     // Keys typed here are for the form, not the map's keyboard controls.
     form.addEventListener("keydown", (e) => e.stopPropagation());
@@ -627,7 +626,7 @@ export function open3DView(first: Scene3D): View3D {
         pin.title = scene.onMove ? `Click to edit ${p.label}, or drag to move it` : `Click to edit ${p.label}`;
         pin.addEventListener("click", (e) => {
           e.stopPropagation();
-          if (!dragged) openEditor(i, marker);
+          if (!dragged) openEditor(p.label, p.fields!, (changed) => scene.onEdit?.(i, changed), marker);
         });
       }
       return marker;
@@ -654,11 +653,21 @@ export function open3DView(first: Scene3D): View3D {
   const setMarks = () => {
     if (!map) return;
     for (const m of marks) m.remove();
-    marks = (scene.marks ?? []).map((p) => {
+    marks = (scene.marks ?? []).map((p, i) => {
       const pin = document.createElement("div");
       pin.className = `view3d-pin view3d-mark${p.kind ? ` view3d-${p.kind}` : ""}`;
       pin.textContent = p.label;
-      return new maplibregl.Marker({ element: pin, anchor: "bottom" }).setLngLat([p.lon, p.lat]).addTo(map!);
+      const marker = new maplibregl.Marker({ element: pin, anchor: "bottom" }).setLngLat([p.lon, p.lat]).addTo(map!);
+      // A label with fields opens the same editor as a site's.
+      if (p.fields?.length && scene.onEditMark) {
+        pin.classList.add("editable");
+        pin.title = `Click to edit ${p.label}`;
+        pin.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openEditor(p.label, p.fields!, (changed) => scene.onEditMark?.(i, changed), marker);
+        });
+      }
+      return marker;
     });
   };
 
