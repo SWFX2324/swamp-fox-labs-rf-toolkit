@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.20",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [],
+        "fix": [
+          "Home: the banner reads \"Communications planning for the field\"."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.19",
       "date": "2026-12-01",
       "notes": {

@@ -55,7 +55,7 @@ export function renderHome(): HTMLElement {
           <span class="tool-go">${ARROW}</span>
         </a>`;
   page.innerHTML = `
-    ${banner("Radio planning for the field", "Links, coverage, mesh and satellite over real terrain. Works offline once loaded.")}
+    ${banner("Communications planning for the field", "Links, coverage, mesh and satellite over real terrain. Works offline once loaded.")}
     ${groups
       .map(([title, ids]) => {
         const cards = ids.map((id) => tools.find((c) => c.id === id)).filter((c) => !!c);
