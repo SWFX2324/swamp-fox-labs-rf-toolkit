@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.21",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [],
+        "fix": [
+          "Co-site Check is now Interference Planner. The matching Net Planner health row reads Interference."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.20",
       "date": "2026-12-01",
       "notes": {

@@ -70,14 +70,14 @@ export const offWords = (h: Hit) => (Math.abs(h.offsetKHz) < 0.05 ? "on channel"
 
 export const cositeCalculator: Calculator = {
   id: "cosite",
-  title: "Co-site Check",
-  shortTitle: "Co-site",
+  title: "Interference Planner",
+  shortTitle: "Interference",
   // Builds the radio list and the results, recalculated on every change.
   render() {
     const page = document.createElement("div");
     page.className = "cs-page";
     page.innerHTML = `
-      ${banner("Co-site check", "Radios at one position: which mixing products, harmonics or close transmitters land on a receiver.")}
+      ${banner("Interference Planner", "Radios at one position: which mixing products, harmonics or close transmitters land on a receiver.")}
       <section class="card">
         <div class="cs-head"><h2>Radios at this site</h2><span class="cs-units">MHz · kHz</span></div>
         <div class="cs-labels" aria-hidden="true"><span></span><span>Name</span><span>TX</span><span>RX</span><span>Width</span><span></span></div>

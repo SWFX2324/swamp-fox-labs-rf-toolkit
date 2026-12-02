@@ -526,12 +526,12 @@ export const planCalculator: Calculator = {
       });
       const likely = sitesWithHits.filter((x) => x.likely);
       const cosite = !checked
-        ? row("", "Co-site", ["", "Nothing yet"], "", "")
+        ? row("", "Interference", ["", "Nothing yet"], "", "")
         : !sitesWithHits.length
-          ? row("", "Co-site", ["s-good", "Clear"], "", "")
+          ? row("", "Interference", ["s-good", "Clear"], "", "")
           : row(
               "",
-              "Co-site",
+              "Interference",
               likely.length ? ["s-fail", "Problems"] : ["s-marginal", "Check"],
               escapeHtml(`${likely.length ? "Likely problems" : "Worth a check"} at ${(likely.length ? likely : sitesWithHits).map((x) => x.name).join(", ")}.`),
               sitesWithHits.map((x) => x.html).join(""),
