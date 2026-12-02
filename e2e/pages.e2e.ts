@@ -22,7 +22,7 @@ const PAGES: [hash: string, name: string, shows: string][] = [
   ["convert", "Unit of Measure Conversion Tool", ".converter .card"],
   ["cosite", "Co-site Check", ".cs-row"],
   ["ready", "Ready Check", ".ready-verdict:not(:empty)"],
-  ["troubleshoot", "Can't Talk Troubleshooter", ".ts-symptom"],
+  ["troubleshoot", "Troubleshooter", ".ts-symptom"],
   ["settings", "Settings", '[data-out="summary"] .tile'],
   ["about", "About", ".about-section"],
 ];

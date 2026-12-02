@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.12",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "Comms on the Move: Link takes up to 10 stations. The route is colored by the best station at each point, and each station's share of the route is shown.",
+          "Troubleshooter: renamed from Can't Talk Troubleshooter."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.11",
       "date": "2026-12-01",
       "notes": {

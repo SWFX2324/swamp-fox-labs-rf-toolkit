@@ -1,6 +1,6 @@
 // Comms on the Move: lay a route, mark checkpoints on it, and see how a
-// transmitter driving it does. Link shows the route colored by the link to a
-// fixed site; Coverage steps the vehicle along the route with its coverage.
+// transmitter driving it does. Link shows the route colored by the link to the
+// best of one or more fixed stations; Coverage steps the vehicle along the route with its coverage.
 // The math is in lib/cotm.ts; terrain comes from the same tiles as Coverage.
 
 import * as L from "leaflet";
@@ -27,13 +27,14 @@ import { escapeHtml } from "../lib/html";
 import { rfIcon } from "../ui/rfIcons";
 import { marginAt } from "../lib/coverage";
 import { cumulative, coveragePositions, pointAlong, projectOnRoute, routeLengthM, sampleRoute } from "../lib/route";
-import { type CotmRadios, type CoverageSpot, type RouteStep, coverageAt, routeLink, routeRuns, routeShares } from "../lib/cotm";
+import { type CotmRadios, type CoverageSpot, type RouteStep, coverageAt, routeLink, routeRuns, routeShares, stationSpots } from "../lib/cotm";
 
 const KEY = "rf-toolkit:cotm";
 const PANES_KEY = "rf-toolkit:cotm-panes";
 const SIDES_KEY = "rf-toolkit:cotm-sides";
 const MAX_ROUTE_POINTS = 500;
 const MAX_CHECKPOINTS = 30;
+const MAX_STATIONS = 10;
 /** Checkpoints from a file are kept when they're this close to the route, meters. */
 const NEAR_ROUTE_M = 1000;
 /** Coverage detail per spot: the Coverage tool's Standard. */
@@ -49,7 +50,8 @@ interface CotmState {
   mode: "link" | "coverage";
   route: LatLon[];
   checkpoints: Checkpoint[];
-  site?: LatLon;
+  /** Fixed stations for Link, named points like the checkpoints. */
+  stations: Checkpoint[];
   fields: Record<string, string>;
 }
 
@@ -61,7 +63,6 @@ const FIELD_DEFAULTS: Record<string, string> = {
   vPower: "50",
   vGain: "",
   vHeight: "",
-  sName: "",
   sPower: "50",
   sGain: "",
   sHeight: "",
@@ -89,11 +90,16 @@ function loadState(): CotmState {
   const f = (raw.fields ?? {}) as Record<string, unknown>;
   for (const k of Object.keys(FIELD_DEFAULTS)) if (typeof f[k] === "string") fields[k] = (f[k] as string).slice(0, 40);
   const route = (Array.isArray(raw.route) ? raw.route : []).filter(okPoint).slice(0, MAX_ROUTE_POINTS).map((p) => ({ lat: p.lat, lon: p.lon }));
-  const checkpoints = (Array.isArray(raw.checkpoints) ? raw.checkpoints : [])
-    .filter(okPoint)
-    .slice(0, MAX_CHECKPOINTS)
-    .map((c) => ({ lat: c.lat, lon: c.lon, name: typeof (c as Checkpoint).name === "string" ? (c as Checkpoint).name.slice(0, 40) : "" }));
-  return { mode: raw.mode === "coverage" ? "coverage" : "link", route, checkpoints, site: okPoint(raw.site) ? { lat: raw.site.lat, lon: raw.site.lon } : undefined, fields };
+  const named = (list: unknown, max: number) =>
+    (Array.isArray(list) ? list : [])
+      .filter(okPoint)
+      .slice(0, max)
+      .map((c) => ({ lat: c.lat, lon: c.lon, name: typeof (c as Checkpoint).name === "string" ? (c as Checkpoint).name.slice(0, 40) : "" }));
+  const checkpoints = named(raw.checkpoints, MAX_CHECKPOINTS);
+  const stations = named(raw.stations, MAX_STATIONS);
+  // Before several stations: one site, named in the fields.
+  if (!stations.length && okPoint(raw.site)) stations.push({ lat: raw.site.lat, lon: raw.site.lon, name: typeof f.sName === "string" ? f.sName.slice(0, 40) : "" });
+  return { mode: raw.mode === "coverage" ? "coverage" : "link", route, checkpoints, stations, fields };
 }
 
 const numField = (name: string, label: string, unit: string, attrs = "") =>
@@ -130,14 +136,17 @@ const template = `
         ${numField("vGain", "Antenna gain", "dBi", "")}
         ${numField("vHeight", "Antenna height", "H", 'min="0"')}
       </div>`)}
-    ${pane("station", "rx", "Station", `
+    ${pane("station", "rx", "Stations", `
+      <div data-show="link">
+        <ul class="cp-list" data-out="stations"></ul>
+        <div class="cotm-tools"><button type="button" class="secondary" data-action="placeSite">${rfIcon("pin")}<span>Add station</span></button></div>
+      </div>
+      <p class="note" data-show="link">Every station uses this radio:</p>
       <div class="fields">
-        <label class="wide" data-show="link">Name<input name="sName" type="text" maxlength="40" placeholder="Fixed site" autocomplete="off" /></label>
         ${numField("sPower", "Power", "W", 'min="0"')}
         ${numField("sGain", "Antenna gain", "dBi", "")}
         ${numField("sHeight", "Antenna height", "H", 'min="0"')}
-      </div>
-      <div class="cotm-tools" data-show="link"><button type="button" class="secondary" data-action="placeSite">${rfIcon("pin")}<span>Place on map</span></button></div>`)}
+      </div>`)}
   </div>
 
   <div class="lb-map">
@@ -205,6 +214,9 @@ export const cotmCalculator: Calculator = {
       return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${du}`;
     };
     const cpName = (i: number) => state.checkpoints[i].name.trim() || `CP${i + 1}`;
+    const stLetter = (i: number) => String.fromCharCode(65 + i);
+    const stName = (i: number) => state.stations[i]?.name.trim() || `Station ${stLetter(i)}`;
+    const dbText = (m: number) => `${m < 0 ? "−" : ""}${Math.abs(m).toFixed(1)} dB`;
 
     // ---- Fields ----
     for (const [k, v] of Object.entries(state.fields)) field(k).value = v;
@@ -292,28 +304,29 @@ export const cotmCalculator: Calculator = {
       state.checkpoints.forEach((c, i) => {
         const where = linkSteps && state.mode === "link" ? stepNear(projectOnRoute(state.route, c, cum).d) : undefined;
         const m = L.marker([c.lat, c.lon], { icon: cpIcon(cpName(i)), draggable: true, keyboard: false }).addTo(layers!);
-        m.bindTooltip(`${escapeHtml(cpName(i))}${where ? `: ${QUALITY_WORDS[where.quality]}, ${where.marginDb < 0 ? "−" : ""}${Math.abs(where.marginDb).toFixed(1)} dB` : ""}`, { direction: "top", offset: [12, -4] });
+        const via = where && state.stations.length > 1 ? ` via ${stName(where.station)}` : "";
+        m.bindTooltip(`${escapeHtml(cpName(i))}${where ? `: ${QUALITY_WORDS[where.quality]}, ${dbText(where.marginDb)}${escapeHtml(via)}` : ""}`, { direction: "top", offset: [12, -4] });
         m.on("dragend", () => {
           const at = projectOnRoute(state.route, { lat: m.getLatLng().lat, lon: m.getLatLng().lng });
           state.checkpoints[i] = { ...c, lat: at.at.lat, lon: at.at.lon };
           checkpointsChanged();
         });
       });
-      if (state.site && state.mode === "link") {
-        const m = L.marker([state.site.lat, state.site.lon], { icon: radioMarker("A"), draggable: true }).addTo(layers);
-        m.bindTooltip(escapeHtml(state.fields.sName || "Fixed site"), { direction: "top", offset: [0, -30] });
-        m.on("dragend", () => {
-          state.site = { lat: m.getLatLng().lat, lon: m.getLatLng().lng };
-          resultsStale();
-          save();
-          drawMap();
+      if (state.mode === "link") {
+        state.stations.forEach((st, i) => {
+          const m = L.marker([st.lat, st.lon], { icon: radioMarker(stLetter(i)), draggable: true }).addTo(layers!);
+          m.bindTooltip(escapeHtml(stName(i)), { direction: "top", offset: [0, -30] });
+          m.on("dragend", () => {
+            state.stations[i] = { ...st, lat: m.getLatLng().lat, lon: m.getLatLng().lng };
+            stationsChanged();
+          });
         });
       }
       drawSpot();
     };
 
     const fitAll = (m: L.Map) => {
-      const pts = [...state.route, ...(state.site && state.mode === "link" ? [state.site] : [])];
+      const pts = [...state.route, ...(state.mode === "link" ? state.stations : [])];
       if (pts.length > 1) m.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lon] as [number, number])), { padding: [40, 40], maxZoom: 14 });
       else if (pts.length === 1) m.setView([pts[0].lat, pts[0].lon], 13);
       else showDefaultView(m);
@@ -321,7 +334,7 @@ export const cotmCalculator: Calculator = {
 
     const setTool = (t: typeof tool) => {
       tool = tool === t ? "" : t;
-      const label: Record<string, string> = { draw: "Tap the map to add route points. Tap Draw route again when done.", cp: "Tap on the route to add a checkpoint.", site: "Tap the map to place the fixed site." };
+      const label: Record<string, string> = { draw: "Tap the map to add route points. Tap Draw route again when done.", cp: "Tap on the route to add a checkpoint.", site: "Tap the map to place the station." };
       hint(label[tool] ?? "");
       for (const [action, which] of [["draw", "draw"], ["addCp", "cp"], ["placeSite", "site"]] as const) {
         const b = form.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!;
@@ -338,9 +351,10 @@ export const cotmCalculator: Calculator = {
       addClearControl(map, "the route", () => {
         state.route = [];
         state.checkpoints = [];
-        state.site = undefined;
+        state.stations = [];
         routeChanged();
-      }, () => "Clear the route, checkpoints and site");
+        renderStations();
+      }, () => "Clear the route, checkpoints and stations");
       map.on("click", (e: L.LeafletMouseEvent) => {
         const p = { lat: e.latlng.lat, lon: e.latlng.lng };
         if (tool === "draw") {
@@ -355,11 +369,10 @@ export const cotmCalculator: Calculator = {
           setTool("");
           checkpointsChanged();
         } else if (tool === "site") {
-          state.site = p;
+          if (state.stations.length >= MAX_STATIONS) return hint(`Up to ${MAX_STATIONS} stations.`);
+          state.stations.push({ name: "", ...p });
           setTool("");
-          resultsStale();
-          save();
-          drawMap();
+          stationsChanged();
         }
       });
       fitAll(map);
@@ -403,6 +416,36 @@ export const cotmCalculator: Calculator = {
       state.checkpoints.splice(Number(b.closest<HTMLElement>("[data-cp]")!.dataset.cp), 1);
       checkpointsChanged();
     });
+
+    const renderStations = () => {
+      out("stations").innerHTML = state.stations.length
+        ? state.stations
+            .map((st, i) => `<li data-st="${i}"><span class="cp-badge">${stLetter(i)}</span><input type="text" maxlength="40" placeholder="Station ${stLetter(i)}" aria-label="Station ${stLetter(i)} name" value="${escapeHtml(st.name)}" /><button type="button" class="secondary icon-btn" data-action="delSt" aria-label="Delete station ${stLetter(i)}">${rfIcon("close")}</button></li>`)
+            .join("")
+        : '<li class="note">None yet.</li>';
+      form.querySelector<HTMLButtonElement>('[data-action="placeSite"]')!.disabled = state.stations.length >= MAX_STATIONS;
+    };
+    out("stations").addEventListener("input", (e) => {
+      const el = e.target as HTMLInputElement;
+      const i = Number(el.closest<HTMLElement>("[data-st]")?.dataset.st);
+      if (!state.stations[i]) return;
+      state.stations[i].name = el.value.slice(0, 40);
+      save();
+      drawMap();
+      renderResults();
+    });
+    out("stations").addEventListener("click", (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-action="delSt"]');
+      if (!b) return;
+      state.stations.splice(Number(b.closest<HTMLElement>("[data-st]")!.dataset.st), 1);
+      stationsChanged();
+    });
+    const stationsChanged = () => {
+      resultsStale();
+      save();
+      renderStations();
+      drawMap();
+    };
 
     const routeChanged = () => {
       sortCheckpoints();
@@ -510,12 +553,12 @@ export const cotmCalculator: Calculator = {
       const r = radios();
       if (typeof r === "string") return status(r);
       if (state.route.length < 2) return status("Draw or import a route first.");
-      if (state.mode === "link" && !state.site) return status("Place the fixed site on the map.");
+      if (state.mode === "link" && !state.stations.length) return status("Add a station on the map.");
       if (state.mode === "coverage" && !(radiusM() >= 500 && radiusM() <= 80_000)) return status("Pick a radius between 0.5 and 80 km (50 mi).");
       // Terrain for the whole area loads at once, so keep it to a region.
-      const pts = [...state.route, ...(state.mode === "link" && state.site ? [state.site] : [])];
+      const pts = [...state.route, ...(state.mode === "link" ? state.stations : [])];
       const mid = { lat: pts.reduce((t, p) => t + p.lat, 0) / pts.length, lon: pts.reduce((t, p) => t + p.lon, 0) / pts.length };
-      if (Math.max(...pts.map((p) => distanceBetweenM(mid, p))) > 150_000) return status("Too spread out for one run: keep the route and site within about 300 km (185 mi).");
+      if (Math.max(...pts.map((p) => distanceBetweenM(mid, p))) > 150_000) return status("Too spread out for one run: keep the route and stations within about 300 km (185 mi).");
       running?.abort();
       stopPlay();
       const controller = new AbortController();
@@ -523,15 +566,15 @@ export const cotmCalculator: Calculator = {
       const len = routeLengthM(state.route);
       try {
         if (state.mode === "link") {
-          const site = state.site!;
-          const grid = await loadTerrain([...state.route, site], 0, controller.signal);
+          const stations = state.stations.map((st) => ({ lat: st.lat, lon: st.lon }));
+          const grid = await loadTerrain([...state.route, ...stations], 0, controller.signal);
           if (controller.signal.aborted) return;
           status("Checking the route…");
           await new Promise((res) => setTimeout(res, 20));
           // About 200 steps along the route, never closer than 50 m.
           const steps = sampleRoute(state.route, Math.max(50, len / 200));
           const elevations = (a: LatLon, b: LatLon) => samplePath(a, b, sampleCount(distanceBetweenM(a, b))).map((p) => Math.max(0, grid.sample(p)));
-          linkSteps = routeLink(steps, site, r, elevations);
+          linkSteps = routeLink(steps, stations, r, elevations);
         } else {
           const rad = radiusM();
           const grid = await loadTerrain(state.route, rad, controller.signal);
@@ -648,12 +691,22 @@ export const cotmCalculator: Calculator = {
         const sh = routeShares(linkSteps);
         const pct = (v: number) => Math.round(v * 100);
         const firstDrop = linkSteps.find((s) => s.quality === "fail");
+        const bar = (s: typeof sh, cls = "") =>
+          `<div class="route-share${cls}" role="img" aria-label="Good ${pct(s.good)}%, marginal ${pct(s.marginal)}%, no link ${pct(s.fail)}% of the route">${(["good", "marginal", "fail"] as const).filter((q) => s[q] > 0).map((q) => `<span class="rs-seg rs-${q}" style="flex-grow:${s[q]}" title="${QUALITY_WORDS[q]}: ${pct(s[q])}%"></span>`).join("")}</div>`;
+        const count = linkSteps[0].margins.length;
+        const fade = getSettings().fadeMarginDb;
+        const each = count > 1
+          ? `<p class="rs-label">Each station</p><ul class="rs-stations">${Array.from({ length: count }, (_, i) => {
+              const s = routeShares(stationSpots(linkSteps!, i, fade));
+              return `<li><span class="cp-badge">${stLetter(i)}</span><span class="rs-name">${escapeHtml(stName(i))}</span><span class="rs-pct">${pct(s.good)}% good</span>${bar(s, " small")}</li>`;
+            }).join("")}</ul>`
+          : "";
         el.innerHTML = `
-          <div class="route-share" role="img" aria-label="Good ${pct(sh.good)}%, marginal ${pct(sh.marginal)}%, no link ${pct(sh.fail)}% of the route">
-            ${(["good", "marginal", "fail"] as const).filter((q) => sh[q] > 0).map((q) => `<span class="rs-seg rs-${q}" style="flex-grow:${sh[q]}" title="${QUALITY_WORDS[q]}: ${pct(sh[q])}%"></span>`).join("")}
-          </div>
+          ${count > 1 ? '<p class="rs-label">Best station</p>' : ""}
+          ${bar(sh)}
           <div class="rs-key">${(["good", "marginal", "fail"] as const).map((q) => `<span><i class="rs-${q}"></i>${QUALITY_WORDS[q]} ${pct(sh[q])}%</span>`).join("")}</div>
-          <p class="rs-sub">${distText(linkSteps.at(-1)!.d)} route${firstDrop ? ` · first drop at ${distText(firstDrop.d)}` : " · no drops"}</p>`;
+          <p class="rs-sub">${distText(linkSteps.at(-1)!.d)} route${firstDrop ? ` · first drop at ${distText(firstDrop.d)}` : " · no drops"}</p>
+          ${each}`;
         return;
       }
       if (!spots.length) {
@@ -699,7 +752,6 @@ export const cotmCalculator: Calculator = {
       state.fields[el.name] = el.value.slice(0, 40);
       save();
       syncShown();
-      if (el.name === "sName") return drawMap();
       resultsStale();
       drawMap();
     });
@@ -718,6 +770,7 @@ export const cotmCalculator: Calculator = {
     syncShown();
     renderRouteInfo();
     renderCheckpoints();
+    renderStations();
     renderResults();
     setupMapFirst(form, { panesKey: PANES_KEY, sidesKey: SIDES_KEY, rightName: "results" });
     return form;

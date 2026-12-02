@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverageAt, routeLink, routeRuns, routeShares, type CotmRadios, type RouteStep } from "./cotm";
+import { coverageAt, routeLink, routeRuns, routeShares, stationSpots, type CotmRadios, type RatedSpot } from "./cotm";
 import { sampleRoute } from "./route";
 
 const radios = (vehicleDbm = 47, stationDbm = 47): CotmRadios => ({
@@ -17,9 +17,27 @@ describe("comms on the move", () => {
       { lat: 33, lon: -80 },
       { lat: 33.5, lon: -80 },
     ];
-    const steps = routeLink(sampleRoute(route, 2000), { lat: 33, lon: -80.01 }, radios(), () => Array(30).fill(0));
+    const steps = routeLink(sampleRoute(route, 2000), [{ lat: 33, lon: -80.01 }], radios(), () => Array(30).fill(0));
     expect(steps[0].quality).toBe("good");
     expect(steps.at(-1)!.marginDb).toBeLessThan(steps[0].marginDb);
+  });
+
+  it("rates each step by the best station, and keeps each station's own link", () => {
+    const route = [
+      { lat: 33, lon: -80 },
+      { lat: 33.5, lon: -80 },
+    ];
+    const stations = [
+      { lat: 33, lon: -80.01 },
+      { lat: 33.5, lon: -80.01 },
+    ];
+    const steps = routeLink(sampleRoute(route, 2000), stations, radios(), () => Array(30).fill(0));
+    expect(steps[0].station).toBe(0);
+    expect(steps.at(-1)!.station).toBe(1);
+    expect(steps.at(-1)!.quality).toBe("good");
+    for (const s of steps) expect(s.marginDb).toBe(Math.max(...s.margins));
+    expect(stationSpots(steps, 0, 10)[0].quality).toBe("good");
+    expect(stationSpots(steps, 1, 10).at(-1)!.quality).toBe("good");
   });
 
   it("rates the link by the weaker radio", () => {
@@ -27,13 +45,13 @@ describe("comms on the move", () => {
       { lat: 33, lon: -80 },
       { lat: 33.01, lon: -80 },
     ];
-    const strong = routeLink(sampleRoute(route, 500), { lat: 33.2, lon: -80 }, radios(47, 47), () => Array(30).fill(0));
-    const weak = routeLink(sampleRoute(route, 500), { lat: 33.2, lon: -80 }, radios(47, 37), () => Array(30).fill(0));
+    const strong = routeLink(sampleRoute(route, 500), [{ lat: 33.2, lon: -80 }], radios(47, 47), () => Array(30).fill(0));
+    const weak = routeLink(sampleRoute(route, 500), [{ lat: 33.2, lon: -80 }], radios(47, 37), () => Array(30).fill(0));
     expect(strong[0].marginDb - weak[0].marginDb).toBeCloseTo(10, 1);
   });
 
   it("shares the route out by length and draws it in runs", () => {
-    const step = (d: number, quality: RouteStep["quality"]): RouteStep => ({ d, at: { lat: 0, lon: 0 }, marginDb: 0, quality });
+    const step = (d: number, quality: RatedSpot["quality"]): RatedSpot => ({ d, quality });
     const steps = [step(0, "good"), step(100, "good"), step(200, "fail"), step(300, "fail"), step(400, "good")];
     const sh = routeShares(steps);
     expect(sh.good).toBeCloseTo(0.5);

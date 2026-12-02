@@ -9,8 +9,8 @@ import { rfIcon } from "../ui/rfIcons";
 
 export const troubleshootCalculator: Calculator = {
   id: "troubleshoot",
-  title: "Can't Talk Troubleshooter",
-  shortTitle: "Can't talk",
+  title: "Troubleshooter",
+  shortTitle: "Troubleshooter",
   // Builds the symptom buttons; picking one lists its checks.
   render() {
     const page = document.createElement("div");
