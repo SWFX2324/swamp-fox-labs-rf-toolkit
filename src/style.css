@@ -139,6 +139,11 @@ button, select, input { font: inherit; color: inherit; }
 .bn-node { fill: #6fe3cf; }
 .bn-link { stroke: #3fd0b6; fill: none; }
 .bn-beam { stroke: #5aa2ff; fill: none; stroke-linecap: round; }
+.bn-dev { fill: #1a2531; stroke: #8b949c; stroke-width: 1.5; }
+.bn-unit { fill: #24313f; }
+.bn-screen { fill: #5aa2ff; fill-opacity: .55; }
+.bn-led { fill: #6fe3cf; }
+.bn-cloud { fill: #2a3b52; stroke: #5aa2ff; stroke-width: 1.5; }
 .about-wrap { max-width: 1160px; margin: 0 auto; }
 .about-wrap .banner { margin-bottom: 14px; min-height: 150px; }
 @media (max-width: 640px) {
@@ -2266,3 +2271,8 @@ div.hl-row { grid-template-columns: minmax(0, 1fr) auto 14px; }
   .ipn-bits { gap: 6px 8px; }
   .osi-pdu { white-space: normal; display: inline-block; margin-top: 2px; }
 }
+.ipn-cables td { vertical-align: middle; }
+.ipn-kind { margin-left: 6px; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 10px; }
+.ipn-copper { background: color-mix(in srgb, #c27c2c 22%, transparent); color: color-mix(in srgb, #c27c2c 70%, var(--text)); }
+.ipn-fiber { background: color-mix(in srgb, var(--accent) 20%, transparent); color: color-mix(in srgb, var(--accent) 70%, var(--text)); }
+

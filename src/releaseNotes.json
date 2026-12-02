@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.18",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "IP Networks: a Cable types chart with bandwidth and range for Cat5 to Cat7 and multimode and single-mode fiber.",
+          "IP Networks: a networking banner, and Split a network is now VLAN."
+        ],
+        "fix": [
+          "IP Networks: shorter pages, with the extra notes removed. \"From users needed\" is now \"From users required\"."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.17",
       "date": "2026-12-01",
       "notes": {
