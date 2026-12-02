@@ -21,6 +21,7 @@ const CARDS: Record<string, { blurb: string }> = {
   ready: { blurb: "Check that the app, maps and terrain your plans need are saved before you lose signal." },
   plan: { blurb: "Build your nets and the sites they use in one place: one map, and checks across the whole plan." },
   cosite: { blurb: "Radios at one site: find mixing products, harmonics and close transmitters that land on a receiver." },
+  ipnet: { blurb: "Subnets sized for your users, splitting a network, and the basics: the OSI model, cable wiring, address classes, switching and ports." },
   troubleshoot: { blurb: "Step-by-step checks when a radio link won't work, most likely cause first." },
 };
 
@@ -30,7 +31,7 @@ const ARROW = rfIcon("chevronRight");
 const GROUPS: [title: string, ids: string[]][] = [
   ["Map planning", ["plan", "link", "coverage", "mesh", "cotm"]],
   ["Antennas and satellite", ["antenna", "satlink", "sat"]],
-  ["Station", ["coax", "power", "cosite", "convert"]],
+  ["Station", ["coax", "power", "cosite", "convert", "ipnet"]],
   ["Field", ["ready", "troubleshoot"]],
 ];
 

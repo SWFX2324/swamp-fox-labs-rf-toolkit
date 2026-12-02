@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.17",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "New tool: IP Networks. Work out a subnet from an address and prefix or mask, or size one for the users it needs: network, usable range, broadcast and mask.",
+          "IP Networks: split a network into subnets of different sizes, largest first.",
+          "IP Networks: references for the OSI model, T568A and T568B wiring, address classes and special addresses, a prefix cheat sheet, switching basics and common ports."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.16",
       "date": "2026-12-01",
       "notes": {

@@ -5,6 +5,7 @@ import { cositeCalculator } from "./cosite";
 import { converterCalculator } from "./converter";
 import { coverageCalculator } from "./coverage";
 import { cotmCalculator } from "./cotm";
+import { ipNetworksCalculator } from "./ipNetworks";
 import { linkBudgetCalculator } from "./linkBudget";
 import { meshCalculator } from "./mesh";
 import { planCalculator } from "./plan";
@@ -41,6 +42,7 @@ export const calculators: Calculator[] = [
   powerPlanCalculator,
   converterCalculator,
   cositeCalculator,
+  ipNetworksCalculator,
   readyCheckCalculator,
   troubleshootCalculator,
   settingsCalculator,
