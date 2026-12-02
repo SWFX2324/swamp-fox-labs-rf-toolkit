@@ -17,6 +17,7 @@ const CARDS: Record<string, { blurb: string }> = {
   satlink: { blurb: "Uplink and downlink budget for a satellite terminal, and the margin it leaves." },
   power: { blurb: "Add up your equipment's power draw and size a generator to carry it." },
   convert: { blurb: "Convert watts and dBm, SWR and return loss, dBi and dBd, and decibel ratios." },
+  cotm: { blurb: "Lay a route with checkpoints and see how a moving transmitter holds a link to a fixed site, or what it covers along the way." },
   ready: { blurb: "Check that the app, maps and terrain your plans need are saved before you lose signal." },
   plan: { blurb: "Build your nets and the sites they use in one place: one map, and checks across the whole plan." },
   cosite: { blurb: "Radios at one site: find mixing products, harmonics and close transmitters that land on a receiver." },
@@ -27,7 +28,7 @@ const ARROW = rfIcon("chevronRight");
 
 /** The tools in groups, in the order they're shown. */
 const GROUPS: [title: string, ids: string[]][] = [
-  ["Map planning", ["plan", "link", "coverage", "mesh"]],
+  ["Map planning", ["plan", "link", "coverage", "mesh", "cotm"]],
   ["Antennas and satellite", ["antenna", "satlink", "sat"]],
   ["Station", ["coax", "power", "cosite", "convert"]],
   ["Field", ["ready", "troubleshoot"]],

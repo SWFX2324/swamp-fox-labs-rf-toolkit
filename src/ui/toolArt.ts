@@ -6,6 +6,10 @@
 const ART: Record<string, string> = {
   plan: `<path class="f" d="M6 12 18 8l12 4 12-4v28l-12 4-12-4-12 4z"/><path class="o" d="M18 8v28m12-24v28"/>
     <path class="a" d="M12 31 24 19l12 8z"/><circle class="d" cx="12" cy="31" r="3.2"/><circle class="d" cx="24" cy="19" r="3.2"/><circle class="d" cx="36" cy="27" r="3.2"/>`,
+  cotm: `<path class="g" d="M3 42c5-6 10-8 15-4 6-7 15-9 27 4z"/><path class="a t" d="M6 36c6-1 8-9 14-10s9 5 15 2 5-12 8-14"/>
+    <circle class="d" cx="6" cy="36" r="2.6"/><circle class="d" cx="43" cy="14" r="2.6"/>
+    <rect class="f" x="15" y="20" width="12" height="8" rx="2"/><path d="M19 20v-9"/><path class="a" d="M14.5 9.5a6 6 0 0 1 9 0"/>
+    <circle cx="18" cy="29.5" r="1.8"/><circle cx="24.5" cy="29.5" r="1.8"/>`,
   link: `<path class="g" d="M3 42c6-9 11-11 16-5 6-8 14-12 26 5z"/><path d="M11 37V17m27 15V14"/>
     <path class="a t" d="M11 17q13.5-11 27-3"/><circle class="d" cx="11" cy="17" r="3"/><circle class="d" cx="38" cy="14" r="3"/>
     <path class="a" d="M6.5 13a6 6 0 0 1 1.5-4.5M42.5 10a6 6 0 0 0-1.5-4.5"/>`,

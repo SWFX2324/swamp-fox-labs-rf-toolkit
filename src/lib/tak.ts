@@ -283,3 +283,112 @@ async function pointsIn(name: string, bytes: Uint8Array, depth: number, budget: 
   if (/<event\b/i.test(text)) return pointsFromCot(text);
   return [];
 }
+
+// ---- Routes ----
+
+export interface ImportedLine {
+  name: string;
+  points: LatLon[];
+}
+
+/** Most points kept from one imported line. */
+const MAX_LINE_POINTS = 5000;
+
+/** "lon,lat[,alt]" tuples, as KML writes them, into points. */
+function kmlCoordinates(text: string): LatLon[] {
+  const out: LatLon[] = [];
+  for (const tuple of text.trim().split(/\s+/)) {
+    const [lon, lat] = tuple.split(",").map(Number);
+    if (validPoint(lat, lon)) out.push({ lat, lon });
+    if (out.length >= MAX_LINE_POINTS) break;
+  }
+  return out;
+}
+
+/** Named lines (Placemarks with a LineString) from KML. */
+export function linesFromKml(kml: string): ImportedLine[] {
+  const out: ImportedLine[] = [];
+  for (const m of kml.matchAll(/<Placemark\b[\s\S]*?<\/Placemark>/gi)) {
+    const block = m[0];
+    const name = /<name>([\s\S]*?)<\/name>/i.exec(block);
+    for (const line of block.matchAll(/<LineString\b[\s\S]*?<coordinates>([^<]+)<\/coordinates>/gi)) {
+      const points = kmlCoordinates(line[1]);
+      if (points.length >= 2) out.push({ name: name ? cleanName(name[1]) : "", points });
+    }
+  }
+  return out;
+}
+
+/** Points with lat and lon attributes, from tags like trkpt, rtept or wpt. */
+function gpxPoints(xml: string, tag: string): (LatLon & { name: string })[] {
+  const out: (LatLon & { name: string })[] = [];
+  for (const m of xml.matchAll(new RegExp(String.raw`<${tag}\b([^>]*?)(?:/>|>([\s\S]*?)</${tag}>)`, "gi"))) {
+    const lat = Number(/\blat="([^"]*)"/.exec(m[1])?.[1]);
+    const lon = Number(/\blon="([^"]*)"/.exec(m[1])?.[1]);
+    if (!validPoint(lat, lon)) continue;
+    const name = m[2] ? /<name>([\s\S]*?)<\/name>/i.exec(m[2]) : null;
+    out.push({ lat, lon, name: name ? cleanName(name[1]) : "" });
+    if (out.length >= MAX_LINE_POINTS) break;
+  }
+  return out;
+}
+
+/** Tracks and routes from GPX as lines, and its waypoints as points. */
+export function routeFromGpx(xml: string): { lines: ImportedLine[]; points: ImportedPoint[] } {
+  const lines: ImportedLine[] = [];
+  for (const [outer, inner] of [["trk", "trkpt"], ["rte", "rtept"]]) {
+    for (const m of xml.matchAll(new RegExp(String.raw`<${outer}\b[\s\S]*?</${outer}>`, "gi"))) {
+      const name = /<name>([\s\S]*?)<\/name>/i.exec(m[0].replace(new RegExp(String.raw`<${inner}\b[\s\S]*?(?:/>|</${inner}>)`, "gi"), ""));
+      const points = gpxPoints(m[0], inner).map(({ lat, lon }) => ({ lat, lon }));
+      if (points.length >= 2) lines.push({ name: name ? cleanName(name[1]) : "", points });
+    }
+  }
+  return { lines, points: gpxPoints(xml, "wpt").slice(0, MAX_POINTS) };
+}
+
+/** Routes from CoT (b-m-r events, whose points are link elements). */
+export function linesFromCot(xml: string): ImportedLine[] {
+  const out: ImportedLine[] = [];
+  for (const m of xml.matchAll(/<event\b([^>]*)>([\s\S]*?)<\/event>/gi)) {
+    const type = /\btype="([^"]*)"/.exec(m[1])?.[1] ?? "";
+    if (!type.startsWith("b-m-r")) continue;
+    const points: LatLon[] = [];
+    for (const link of m[2].matchAll(/<link\b[^>]*\bpoint="([^"]*)"/gi)) {
+      const [lat, lon] = link[1].split(",").map(Number);
+      if (validPoint(lat, lon)) points.push({ lat, lon });
+      if (points.length >= MAX_LINE_POINTS) break;
+    }
+    const callsign = /<contact\b[^>]*\bcallsign="([^"]*)"/i.exec(m[2])?.[1];
+    if (points.length >= 2) out.push({ name: callsign ? cleanName(callsign) : "", points });
+  }
+  return out;
+}
+
+/**
+ * Routes from a file: lines from KML, KMZ, GPX, CoT or a TAK data package (and
+ * the files inside it), with the file's named points for checkpoints.
+ */
+export async function importRoute(name: string, bytes: Uint8Array): Promise<{ lines: ImportedLine[]; points: ImportedPoint[] }> {
+  if (bytes.length > MAX_IMPORT_BYTES) return { lines: [], points: [] };
+  return routeIn(name, bytes, 0, { bytesLeft: MAX_INFLATED_TOTAL });
+}
+
+async function routeIn(name: string, bytes: Uint8Array, depth: number, budget: InflateBudget): Promise<{ lines: ImportedLine[]; points: ImportedPoint[] }> {
+  const isZip = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+  if (isZip) {
+    const found = { lines: [] as ImportedLine[], points: [] as ImportedPoint[] };
+    if (depth > 1) return found;
+    for (const f of (await readZip(bytes, budget)) ?? []) {
+      if (!/\.(kml|kmz|cot|xml|zip|gpx)$/i.test(f.name) || /manifest\.xml$/i.test(f.name)) continue;
+      const inner = await routeIn(f.name, f.data, depth + 1, budget);
+      found.lines.push(...inner.lines);
+      found.points.push(...inner.points);
+    }
+    return found;
+  }
+  const text = new TextDecoder().decode(bytes);
+  if (/<gpx\b/i.test(text) || /\.gpx$/i.test(name)) return routeFromGpx(text);
+  if (/<kml\b/i.test(text) || /\.kml$/i.test(name)) return { lines: linesFromKml(text), points: pointsFromKml(text) };
+  if (/<event\b/i.test(text)) return { lines: linesFromCot(text), points: pointsFromCot(text) };
+  return { lines: [], points: [] };
+}

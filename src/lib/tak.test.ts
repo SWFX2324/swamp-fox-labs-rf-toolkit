@@ -131,3 +131,20 @@ describe("importing points", () => {
     expect(await readZip(new Uint8Array([0x50, 0x4b, 1, 2]))).toBeUndefined();
   });
 });
+
+describe("route import", () => {
+  it("reads lines from KML, GPX and CoT routes", async () => {
+    const { linesFromKml, routeFromGpx, linesFromCot, importRoute } = await import("./tak");
+    const kml = `<kml><Placemark><name>Route &amp; 1</name><LineString><coordinates>-80,33,0 -80.1,33.1,0 bad -80.2,33.2</coordinates></LineString></Placemark><Placemark><name>CP</name><Point><coordinates>-80.1,33.1</coordinates></Point></Placemark></kml>`;
+    expect(linesFromKml(kml)).toEqual([{ name: "Route & 1", points: [{ lat: 33, lon: -80 }, { lat: 33.1, lon: -80.1 }, { lat: 33.2, lon: -80.2 }] }]);
+    const gpx = `<gpx><wpt lat="33.1" lon="-80.1"><name>Gate</name></wpt><trk><name>Drive</name><trkseg><trkpt lat="33" lon="-80"/><trkpt lat="33.2" lon="-80.2"><ele>5</ele></trkpt></trkseg></trk></gpx>`;
+    const g = routeFromGpx(gpx);
+    expect(g.lines).toEqual([{ name: "Drive", points: [{ lat: 33, lon: -80 }, { lat: 33.2, lon: -80.2 }] }]);
+    expect(g.points).toEqual([{ name: "Gate", lat: 33.1, lon: -80.1 }]);
+    const cot = `<event type="b-m-r" uid="r"><point lat="0" lon="0"/><detail><link point="33,-80,0"/><link point="33.1,-80.1"/><contact callsign="MSR"/></detail></event>`;
+    expect(linesFromCot(cot)).toEqual([{ name: "MSR", points: [{ lat: 33, lon: -80 }, { lat: 33.1, lon: -80.1 }] }]);
+    const r = await importRoute("route.kml", new TextEncoder().encode(kml));
+    expect(r.lines.length).toBe(1);
+    expect(r.points.map((p) => p.name)).toEqual(["CP"]);
+  });
+});

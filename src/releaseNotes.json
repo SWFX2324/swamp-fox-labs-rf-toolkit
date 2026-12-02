@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "2026.12.1.11",
+      "date": "2026-12-01",
+      "notes": {
+        "feature": [
+          "New tool: Comms on the Move. Draw a route on the map or import one (KML, KMZ, GPX, TAK), and mark checkpoints along it.",
+          "Link: the route is colored by the link from the vehicle to a fixed site, with the share of the route that's good, marginal or without a link.",
+          "Coverage: the vehicle's coverage at each checkpoint and steps between, with a slider and Play to move it along the route."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.10",
       "date": "2026-12-01",
       "notes": {
