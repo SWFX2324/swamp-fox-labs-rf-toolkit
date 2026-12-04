@@ -87,8 +87,8 @@ const legacyDefaults: Record<string, string> = {
 
 const hfWarning =
   "Below 30 MHz, signals travel by ground wave and skywave, not line of sight, so " +
-  "free-space loss, margin and range don't reflect real HF performance. Use an HF " +
-  "propagation tool such as VOACAP for these bands.";
+  "free-space loss, margin and range don't reflect real HF performance. Use " +
+  "the HF Planner for these bands.";
 
 /** The card's words for a link: the same three as the map's link lines, by the same rule. */
 const qualityWords: Record<LinkQuality, string> = {

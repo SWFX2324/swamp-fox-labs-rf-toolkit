@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "2026.12.4.3",
+      "date": "2026-12-04",
+      "notes": {
+        "feature": [
+          "HF Planner: laid out like the Link Analysis and moved to Map planning. Tap the map to place two stations; the path is colored for the hour you pick.",
+          "HF Planner: each station has its own power, antenna gain and noise. Both ways are worked out and the weaker way rates the link."
+        ],
+        "fix": [
+          "Link Analysis: the note for HF frequencies points to the HF Planner."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.4.2",
       "date": "2026-12-04",
       "notes": {
