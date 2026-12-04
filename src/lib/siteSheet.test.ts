@@ -6,6 +6,7 @@ function plan(): Plan {
   return {
     name: "P",
     heightUnit: "ft",
+    routes: [],
     sites: [
       { id: "a", name: "A", lat: 33, lon: -80, heights: {}, batteries: "2", batteryAh: "", health: "", antennas: { v1: "dipole" } },
       { id: "b", name: "B", lat: 33.1, lon: -80, heights: {}, batteries: "", batteryAh: "", health: "", antennas: {} },

@@ -95,22 +95,36 @@ export interface PlanNet {
   roles: Record<string, "AC" | "X">;
 }
 
+/** A route for Comms on the Move, kept with the plan so it's saved and shared with it. */
+export interface PlanRoute {
+  id: string;
+  name: string;
+  points: LatLon[];
+  checkpoints: { name: string; note?: string; lat: number; lon: number }[];
+}
+
 export interface Plan {
   name: string;
   heightUnit: "ft" | "m";
   sites: PlanSite[];
   nets: PlanNet[];
+  routes: PlanRoute[];
 }
 
 export const MAX_NETS = 12;
 export const MAX_SITES = 30;
 export const MAX_MEMBERS = 10;
+export const MAX_ROUTES = 10;
+export const MAX_ROUTE_POINTS = 500;
+export const MAX_ROUTE_CHECKPOINTS = 30;
+/** Where Comms on the Move kept its saved routes before they moved into the plan. */
+export const OLD_ROUTES_KEY = "rf-toolkit:cotm-routes";
 const MAX_TEXT = 40;
 
 export const PLAN_KEY = "rf-toolkit:plan";
 
 /** A new empty plan. */
-export const emptyPlan = (heightUnit: "ft" | "m" = "ft"): Plan => ({ name: "", heightUnit, sites: [], nets: [] });
+export const emptyPlan = (heightUnit: "ft" | "m" = "ft"): Plan => ({ name: "", heightUnit, sites: [], nets: [], routes: [] });
 
 /** A new site at a point, with nothing else set yet. */
 export const newSite = (lat: number, lon: number, name = ""): PlanSite => ({ id: newId(), name, lat, lon, heights: {}, batteries: "", batteryAh: "", health: "", antennas: {} });
@@ -233,12 +247,46 @@ export function cleanPlan(raw: unknown): Plan {
       roles,
     });
   }
+  plan.routes = cleanRoutes(r.routes);
   for (const site of plan.sites) {
     const h = oldHeight.get(site.id);
     if (!h) continue;
     for (const n of plan.nets) if (n.members.includes(site.id) && !site.heights[n.id]) site.heights[n.id] = h;
   }
   return plan;
+}
+
+/** A point as {lat, lon} or [lat, lon], checked; undefined when it isn't one. */
+function pointOf(v: unknown): LatLon | undefined {
+  const [lat, lon] = Array.isArray(v) ? v.map(Number) : [Number((v as LatLon)?.lat), Number((v as LatLon)?.lon)];
+  return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : undefined;
+}
+
+/** Routes rebuilt from untrusted data: named, with at least two points. */
+export function cleanRoutes(raw: unknown): PlanRoute[] {
+  const out: PlanRoute[] = [];
+  const ids = new Set<string>();
+  for (const v of Array.isArray(raw) ? raw : []) {
+    if (out.length >= MAX_ROUTES) break;
+    const o = (v ?? {}) as Record<string, unknown>;
+    const points = (Array.isArray(o.points) ? o.points : Array.isArray(o.route) ? o.route : []).map(pointOf).filter((p): p is LatLon => !!p).slice(0, MAX_ROUTE_POINTS);
+    const name = text(o.name).trim();
+    if (points.length < 2 || !name) continue;
+    let id = idOf(o.id);
+    if (!id || ids.has(id)) id = newId();
+    ids.add(id);
+    const checkpoints = (Array.isArray(o.checkpoints) ? o.checkpoints : [])
+      .flatMap((c) => {
+        const p = pointOf(c);
+        if (!p) return [];
+        const cc = c as Record<string, unknown>;
+        const note = text(cc.note, 120);
+        return [{ name: text(cc.name), ...(note ? { note } : {}), ...p }];
+      })
+      .slice(0, MAX_ROUTE_CHECKPOINTS);
+    out.push({ id, name, points, checkpoints });
+  }
+  return out;
 }
 
 /** The plan with every antenna height in another unit. */
@@ -255,11 +303,34 @@ export function withHeightUnit(plan: Plan, unit: "ft" | "m"): Plan {
 
 /** The active plan from storage, or an empty one. */
 export function loadPlan(storage: StorageLike): Plan {
+  let plan: Plan;
   try {
-    return cleanPlan(JSON.parse(storage.getItem(PLAN_KEY) ?? "{}"));
+    plan = cleanPlan(JSON.parse(storage.getItem(PLAN_KEY) ?? "{}"));
   } catch {
-    return emptyPlan();
+    plan = emptyPlan();
   }
+  return adoptOldRoutes(storage, plan);
+}
+
+/** Moves routes saved by Comms on the Move before routes lived in the plan into it, once. */
+function adoptOldRoutes(storage: StorageLike, plan: Plan): Plan {
+  let old: PlanRoute[];
+  try {
+    old = cleanRoutes(JSON.parse(storage.getItem(OLD_ROUTES_KEY) ?? "[]"));
+  } catch {
+    old = [];
+  }
+  if (!old.length) return plan;
+  const names = new Set(plan.routes.map((r) => r.name.toLowerCase()));
+  plan.routes = [...plan.routes, ...old.filter((r) => !names.has(r.name.toLowerCase()))].slice(0, MAX_ROUTES);
+  if (savePlan(storage, plan)) {
+    try {
+      storage.setItem(OLD_ROUTES_KEY, "[]");
+    } catch {
+      // Tried again next time; names already in the plan aren't added twice.
+    }
+  }
+  return plan;
 }
 
 /** Saves the active plan; false when storage refuses. */

@@ -27,6 +27,8 @@ export interface ExportLine {
   name: string;
   from: LatLon;
   to: LatLon;
+  /** Every point along the line, for a route; from and to alone otherwise. */
+  path?: LatLon[];
   /** The app's link line style; the description should name it too. Unset for a link that isn't rated. */
   status?: LinkLineStyle;
   description?: string;
@@ -67,7 +69,7 @@ export function buildKml(title: string, points: ExportPoint[], lines: ExportLine
     .join("\n");
   const body = [
     ...lines.map((l) =>
-      placemark(l.name, l.description, `<LineString><tessellate>1</tessellate><coordinates>${coordinate(l.from)} ${coordinate(l.to)}</coordinates></LineString>`, l.status),
+      placemark(l.name, l.description, `<LineString><tessellate>1</tessellate><coordinates>${(l.path ?? [l.from, l.to]).map(coordinate).join(" ")}</coordinates></LineString>`, l.status),
     ),
     ...points.map((p) => placemark(p.name, p.description, `<Point><coordinates>${coordinate(p)}</coordinates></Point>`, iconFile ? "node" : undefined)),
   ].join("\n");

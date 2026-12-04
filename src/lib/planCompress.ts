@@ -21,7 +21,7 @@ async function pipe(bytes: Uint8Array, stream: CompressionStream | Decompression
 export const canCompress = () => typeof CompressionStream !== "undefined" && typeof DecompressionStream !== "undefined";
 
 /** The largest expanded plan accepted, bytes: matches each share link's limit after base64. A whole plan (#plan) is bigger. */
-const maxExpanded = (tool: string) => (tool === "plan" ? 40_000 : 6000);
+const maxExpanded = (tool: string) => (tool === "plan" ? 300_000 : 6000);
 
 /**
  * A share link with its plan deflated: "#tool?plan=…" becomes "#tool?pz=…".

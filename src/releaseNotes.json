@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "2026.12.4.1",
+      "date": "2026-12-04",
+      "notes": {
+        "feature": [
+          "Net Planner: routes from Comms on the Move live in the plan. They're drawn on the map, listed in a new Routes pane, and go with the plan in files, links, QR codes and TAK and Google Earth exports.",
+          "Comms on the Move: take stations, antenna heights and the radio from a Net Planner net. Saved routes move into the plan automatically."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.1.21",
       "date": "2026-12-01",
       "notes": {

@@ -21,6 +21,7 @@ import { EARTH_RADIUS_M } from "../lib/horizon";
 import { sampleCount } from "../lib/profile";
 import { ElevationGrid, chooseZoom, tilesCovering } from "../lib/terrainTiles";
 import { MAX_IMPORT_BYTES, importRoute } from "../lib/tak";
+import { MAX_ROUTES, type PlanRoute, loadPlan, newId, savePlan } from "../lib/plan";
 import { MODES, VOICE_QUALITIES, qualityAllowanceDb } from "../lib/modes";
 import { fromMeters, toMeters, wattsToDbm } from "../lib/units";
 import { escapeHtml } from "../lib/html";
@@ -32,8 +33,6 @@ import { linkLineStyle, linkQuality } from "../lib/linkLines";
 import type { EditField, Link3D, Point3D } from "../lib/scene3d";
 
 const KEY = "rf-toolkit:cotm";
-const ROUTES_KEY = "rf-toolkit:cotm-routes";
-const MAX_SAVED = 50;
 const PANES_KEY = "rf-toolkit:cotm-panes";
 const SIDES_KEY = "rf-toolkit:cotm-sides";
 const MAX_ROUTE_POINTS = 500;
@@ -56,14 +55,6 @@ interface Station extends Checkpoint {
   power?: string;
   gain?: string;
   height?: string;
-}
-
-/** A route saved by name, with its checkpoints. */
-interface SavedRoute {
-  name: string;
-  route: LatLon[];
-  checkpoints: Checkpoint[];
-  savedAt: number;
 }
 
 interface CotmState {
@@ -112,21 +103,6 @@ const named = (list: unknown, max: number): Checkpoint[] =>
     });
 const routePoints = (list: unknown): LatLon[] => (Array.isArray(list) ? list : []).filter(okPoint).slice(0, MAX_ROUTE_POINTS).map((p) => ({ lat: p.lat, lon: p.lon }));
 
-/** The saved routes, newest first, checked one by one. */
-function loadSavedRoutes(): SavedRoute[] {
-  let raw: unknown = [];
-  try {
-    raw = JSON.parse(localStorage.getItem(ROUTES_KEY) ?? "[]");
-  } catch {
-    // None.
-  }
-  return (Array.isArray(raw) ? raw : [])
-    .map((r) => r as Partial<SavedRoute>)
-    .filter((r) => typeof r?.name === "string" && r.name.trim())
-    .map((r) => ({ name: r.name!.slice(0, 40), route: routePoints(r.route), checkpoints: named(r.checkpoints, MAX_CHECKPOINTS), savedAt: Number(r.savedAt) || 0 }))
-    .filter((r) => r.route.length >= 2)
-    .slice(0, MAX_SAVED);
-}
 
 /** The saved state, checked field by field. */
 function loadState(): CotmState {
@@ -169,7 +145,7 @@ const template = `
         <input type="text" data-out="saveName" maxlength="40" placeholder="Route name" aria-label="Route name" autocomplete="off" />
         <button type="button" class="secondary" data-action="saveRoute">Save route</button>
       </div>
-      <p class="rs-label" data-out="savedHead">Saved routes</p>
+      <p class="rs-label" data-out="savedHead">Routes in the plan</p>
       <ul class="cp-list saved-routes" data-out="saved"></ul>`)}
     ${pane("checkpoints", "sites", "Checkpoints", `
       <ul class="cp-list" data-out="cps"></ul>
@@ -191,6 +167,7 @@ const template = `
       <div data-show="link">
         <ul class="cp-list" data-out="stations"></ul>
         <div class="cotm-tools"><button type="button" class="secondary" data-action="placeSite">${rfIcon("pin")}<span>Add station</span></button></div>
+        <label class="cotm-from">From the Net Planner<select data-out="fromPlan" aria-label="Stations from the Net Planner"></select></label>
       </div>
       <p class="note" data-show="link">Every station uses this radio:</p>
       <div class="fields">
@@ -631,27 +608,25 @@ export const cotmCalculator: Calculator = {
       drawMap();
     };
 
-    // ---- Saved routes ----
-    let saved = loadSavedRoutes();
-    const writeSaved = () => {
-      try {
-        localStorage.setItem(ROUTES_KEY, JSON.stringify(saved));
-        return true;
-      } catch {
-        hint("This browser wouldn't save the route.");
-        return false;
-      }
+    // ---- Routes in the plan: saved with the Net Planner's plan, so they're shared with it ----
+    const planRoutes = () => loadPlan(localStorage).routes;
+    const writeRoutes = (routes: PlanRoute[]) => {
+      const p = loadPlan(localStorage);
+      p.routes = routes;
+      if (savePlan(localStorage, p)) return true;
+      hint("This browser wouldn't save the route.");
+      return false;
     };
     const renderSaved = () => {
+      const saved = planRoutes();
       out("savedHead").hidden = !saved.length;
       out("saved").innerHTML = saved
-        .map((r, i) => `<li data-saved="${i}"><button type="button" class="saved-load" data-action="loadRoute"><span class="saved-name">${escapeHtml(r.name)}</span><span class="cp-dist">${distText(routeLengthM(r.route))}${r.checkpoints.length ? ` · ${r.checkpoints.length} CP` : ""}</span></button><button type="button" class="secondary icon-btn" data-action="delRoute" aria-label="Delete ${escapeHtml(r.name)}">${rfIcon("close")}</button></li>`)
+        .map((r) => `<li data-saved="${r.id}"><button type="button" class="saved-load" data-action="loadRoute"><span class="saved-name">${escapeHtml(r.name)}</span><span class="cp-dist">${distText(routeLengthM(r.points))}${r.checkpoints.length ? ` · ${r.checkpoints.length} CP` : ""}</span></button><button type="button" class="secondary icon-btn" data-action="delRoute" aria-label="Delete ${escapeHtml(r.name)}">${rfIcon("close")}</button></li>`)
         .join("");
       for (const b of out("saved").querySelectorAll<HTMLButtonElement>('[data-action="delRoute"]')) {
-        const i = Number(b.closest<HTMLElement>("[data-saved]")!.dataset.saved);
+        const id = b.closest<HTMLElement>("[data-saved]")!.dataset.saved;
         twoTap(b, "Tap again to delete", () => {
-          saved.splice(i, 1);
-          writeSaved();
+          writeRoutes(planRoutes().filter((r) => r.id !== id));
           renderSaved();
         });
       }
@@ -659,30 +634,83 @@ export const cotmCalculator: Calculator = {
     };
     form.querySelector('[data-action="saveRoute"]')!.addEventListener("click", () => {
       if (state.route.length < 2) return hint("Draw or import a route first.");
+      const saved = planRoutes();
       const box = out("saveName") as HTMLInputElement;
       const name = box.value.trim().slice(0, 40) || `Route ${saved.length + 1}`;
-      const had = saved.some((r) => r.name.toLowerCase() === name.toLowerCase());
-      saved = [
-        { name, route: state.route.map((p) => ({ ...p })), checkpoints: state.checkpoints.map((c) => ({ ...c })), savedAt: Date.now() },
-        ...saved.filter((r) => r.name.toLowerCase() !== name.toLowerCase()),
-      ].slice(0, MAX_SAVED);
-      if (!writeSaved()) return;
+      const old = saved.find((r) => r.name.toLowerCase() === name.toLowerCase());
+      if (!old && saved.length >= MAX_ROUTES) return hint(`The plan holds up to ${MAX_ROUTES} routes. Delete one first.`);
+      const route: PlanRoute = { id: old?.id ?? newId(), name, points: state.route.map((p) => ({ ...p })), checkpoints: state.checkpoints.map((c) => ({ ...c })) };
+      if (!writeRoutes(old ? saved.map((r) => (r === old ? route : r)) : [...saved, route])) return;
       box.value = name;
       renderSaved();
-      hint(`${had ? "Updated" : "Saved"} "${name}"${state.checkpoints.length ? ` with ${state.checkpoints.length} ${state.checkpoints.length === 1 ? "checkpoint" : "checkpoints"}` : ""}.`);
+      hint(`${old ? "Updated" : "Saved"} "${name}" in the plan${state.checkpoints.length ? ` with ${state.checkpoints.length} ${state.checkpoints.length === 1 ? "checkpoint" : "checkpoints"}` : ""}.`);
     });
     out("saved").addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-action="loadRoute"]');
       if (!b) return;
-      const r = saved[Number(b.closest<HTMLElement>("[data-saved]")!.dataset.saved)];
+      const r = planRoutes().find((x) => x.id === b.closest<HTMLElement>("[data-saved]")!.dataset.saved);
       if (!r) return;
-      state.route = r.route.map((p) => ({ ...p }));
+      state.route = r.points.map((p) => ({ ...p }));
       state.checkpoints = r.checkpoints.map((c) => ({ ...c }));
       (out("saveName") as HTMLInputElement).value = r.name;
       setTool("");
       routeChanged();
       if (map) fitAll(map);
       hint(`Loaded "${r.name}".`);
+    });
+
+    // ---- Stations and radio from a Net Planner net ----
+    const fromPlan = out("fromPlan") as HTMLSelectElement;
+    const renderFromPlan = () => {
+      const p = loadPlan(localStorage);
+      const nets = p.nets.filter((n) => n.members.length && n.channel !== "satcom");
+      fromPlan.innerHTML = `<option value="">${nets.length || p.sites.length ? "Pick a net" : "No plan yet"}</option>${nets
+        .map((n, i) => `<option value="${n.id}">${escapeHtml(n.name || `Net ${i + 1}`)}${n.freq ? ` · ${escapeHtml(n.freq)} MHz` : ""} · ${n.members.length} ${n.members.length === 1 ? "station" : "stations"}</option>`)
+        .join("")}${p.sites.length ? '<option value="*">Every plan site</option>' : ""}`;
+      fromPlan.disabled = !nets.length && !p.sites.length;
+    };
+    // The Net Planner may have changed since this page opened.
+    fromPlan.addEventListener("focus", renderFromPlan);
+    fromPlan.addEventListener("pointerdown", renderFromPlan);
+    fromPlan.addEventListener("change", () => {
+      const p = loadPlan(localStorage);
+      const pick = fromPlan.value;
+      fromPlan.value = "";
+      if (!pick) return;
+      const net = p.nets.find((n) => n.id === pick);
+      const sites = net ? net.members.map((id) => p.sites.find((s) => s.id === id)).filter((s) => !!s) : p.sites;
+      // A plan height is in the plan's unit; stations here use the Settings unit.
+      const height = (v: string | undefined) => {
+        const x = num(v ?? "");
+        if (x === undefined) return undefined;
+        const m = p.heightUnit === "m" ? x : x * 0.3048;
+        return String(Math.round(fromMeters(m, hu) * 10) / 10);
+      };
+      state.stations = sites.slice(0, MAX_STATIONS).map((s) => {
+        const h = height(net ? s.heights[net.id] : Object.values(s.heights)[0]);
+        return { name: s.name || `Site ${p.sites.indexOf(s) + 1}`, lat: s.lat, lon: s.lon, ...(h ? { height: h } : {}) };
+      });
+      if (net) {
+        // The net's radio for both ends; the vehicle's antenna gain stays as set.
+        const f = state.fields;
+        if (net.freq) f.freq = net.freq;
+        if (MODES.some((m) => m.id === net.mode)) f.modulation = net.mode;
+        f.voiceQuality = net.voiceQuality === "clear" ? "clear" : "readable";
+        if (net.sens) f.sens = net.sens;
+        if (net.power) f.sPower = f.vPower = net.power;
+        f.sGain = net.gain;
+        for (const [k, v] of Object.entries(f)) field(k).value = v;
+        syncShown();
+      }
+      if (state.mode !== "link") {
+        state.mode = "link";
+        syncShown();
+      }
+      save();
+      stationsChanged();
+      if (map) fitAll(map);
+      const skipped = sites.length - state.stations.length;
+      hint(`${state.stations.length} ${state.stations.length === 1 ? "station" : "stations"}${net ? ` and the radio from ${net.name || "the net"}` : " from the plan"}.${skipped > 0 ? ` Up to ${MAX_STATIONS} stations; ${skipped} left out.` : ""}`);
     });
 
     const routeChanged = () => {
@@ -1192,6 +1220,7 @@ export const cotmCalculator: Calculator = {
     renderCheckpoints();
     renderStations();
     renderSaved();
+    renderFromPlan();
     renderResults();
     setupMapFirst(form, { panesKey: PANES_KEY, sidesKey: SIDES_KEY, rightName: "results" });
     return form;

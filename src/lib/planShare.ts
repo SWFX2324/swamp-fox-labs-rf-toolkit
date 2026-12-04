@@ -15,12 +15,15 @@ export interface SharedPlan {
 }
 
 /** Largest share text accepted, characters: well past a full plan, small enough to refuse junk. */
-export const MAX_SHARE_CHARS = 40_000;
+export const MAX_SHARE_CHARS = 300_000;
 
 /** The plan as JSON for a file or a link, with the presets its nets use. */
 export function packPlan(plan: Plan, allPresets: RadioPreset[]): string {
   const used = new Set(plan.nets.map((n) => n.preset).filter(Boolean));
-  return JSON.stringify({ kind: KIND, v: 1, plan, presets: allPresets.filter((p) => used.has(p.id)) });
+  // Route points go as [lat, lon] pairs to about a meter, which keeps a plan with routes small.
+  const r5 = (v: number) => Math.round(v * 1e5) / 1e5;
+  const routes = plan.routes.map((r) => ({ ...r, points: r.points.map((p) => [r5(p.lat), r5(p.lon)]) }));
+  return JSON.stringify({ kind: KIND, v: 1, plan: { ...plan, routes }, presets: allPresets.filter((p) => used.has(p.id)) });
 }
 
 /** A plan from shared JSON, checked; undefined when it isn't one. */
@@ -36,7 +39,7 @@ export function unpackPlan(text: string): SharedPlan | undefined {
 }
 
 /** True when a plan has nothing in it. */
-export const isEmptyPlan = (p: Plan) => !p.sites.length && !p.nets.length;
+export const isEmptyPlan = (p: Plan) => !p.sites.length && !p.nets.length && !p.routes.length;
 
 /**
  * The plan with its nets pointed at this device's copies of the presets:

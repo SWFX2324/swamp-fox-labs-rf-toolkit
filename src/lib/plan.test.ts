@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Plan, cleanPlan, controlOf, netPairs, netProblems, newNet, planPaths, siteRadios } from "./plan";
+import { type Plan, OLD_ROUTES_KEY, PLAN_KEY, cleanPlan, cleanRoutes, controlOf, loadPlan, netPairs, netProblems, newNet, planPaths, siteRadios } from "./plan";
 import { cositeHits } from "./intermod";
 
 const site = (id: string, lat: number, lon: number) => ({ id, name: id.toUpperCase(), lat, lon, heights: {}, batteries: "", batteryAh: "", health: "", antennas: {} });
@@ -7,7 +7,7 @@ const site = (id: string, lat: number, lon: number) => ({ id, name: id.toUpperCa
 function samplePlan(): Plan {
   const voice = { ...newNet("voice", 1), id: "v1", freq: "150", members: ["a", "b", "c"], control: "b" };
   const data = { ...newNet("data", 2), id: "d1", freq: "151", width: "12.5", preset: "p1", members: ["a", "b", "c"] };
-  return { name: "Test", heightUnit: "ft", sites: [site("a", 33, -80), site("b", 33.1, -80), site("c", 33.2, -80)], nets: [voice, data] };
+  return { name: "Test", heightUnit: "ft", sites: [site("a", 33, -80), site("b", 33.1, -80), site("c", 33.2, -80)], nets: [voice, data], routes: [] };
 }
 
 describe("plan", () => {
@@ -119,5 +119,27 @@ describe("plan-wide values moved to sites and nets", () => {
     expect(m.heightUnit).toBe("m");
     expect(m.sites[0].heights.v1).toBe("30.48");
     expect(withHeightUnit(m, "ft").sites[0].heights.v1).toBe("100");
+  });
+
+  it("keeps routes with the plan, checked point by point", () => {
+    const routes = cleanRoutes([
+      { name: "Gap run", points: [[35.6, -82.5], { lat: 35.5, lon: -82.4 }, [999, 0]], checkpoints: [{ name: "CP", note: "Fuel", lat: 35.55, lon: -82.45 }] },
+      { name: "", points: [[1, 1], [2, 2]] },
+      { name: "One point", points: [[1, 1]] },
+    ]);
+    expect(routes.length).toBe(1);
+    expect(routes[0].points).toEqual([{ lat: 35.6, lon: -82.5 }, { lat: 35.5, lon: -82.4 }]);
+    expect(routes[0].checkpoints[0]).toEqual({ name: "CP", note: "Fuel", lat: 35.55, lon: -82.45 });
+    expect(cleanPlan({ routes: [{ name: "R", points: [[1, 1], [2, 2]] }] }).routes.length).toBe(1);
+  });
+
+  it("moves routes saved before they lived in the plan into it, once", () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    store.set(PLAN_KEY, JSON.stringify({ name: "P", routes: [{ id: "r1", name: "Gap run", points: [[1, 1], [2, 2]] }] }));
+    store.set(OLD_ROUTES_KEY, JSON.stringify([{ name: "gap run", route: [{ lat: 3, lon: 3 }, { lat: 4, lon: 4 }] }, { name: "North", route: [{ lat: 5, lon: 5 }, { lat: 6, lon: 6 }] }]));
+    expect(loadPlan(storage).routes.map((r) => r.name)).toEqual(["Gap run", "North"]);
+    expect(store.get(OLD_ROUTES_KEY)).toBe("[]");
+    expect(loadPlan(storage).routes.length).toBe(2);
   });
 });

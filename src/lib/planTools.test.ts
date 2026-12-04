@@ -7,6 +7,7 @@ function plan(): Plan {
   return {
     name: "P",
     heightUnit: "ft",
+    routes: [],
     sites: [site("a", 33), site("b", 33.05), site("c", 33.1, "")],
     nets: [
       { ...newNet("data", 1), id: "d1", freq: "915", width: "1000", power: "1", gain: "3", sens: "-100", preset: "p1", members: ["a", "b", "c"] },

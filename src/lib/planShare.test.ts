@@ -10,6 +10,7 @@ function plan(sites = 3): Plan {
   return {
     name: "Shared",
     heightUnit: "ft",
+    routes: [],
     sites: Array.from({ length: sites }, (_, i) => ({ id: `s${i}`, name: `Site ${String.fromCharCode(65 + (i % 26))}`, lat: 33 + i / 100, lon: -80 - i / 100, heights: { d1: "20", v1: "20" }, batteries: "", batteryAh: "", health: "", antennas: {} })),
     nets: [
       { ...newNet("data", 1), id: "d1", freq: "915", preset: "p1", members: ["s0", "s1", "s2"] },
@@ -51,5 +52,12 @@ describe("whole-plan sharing", () => {
     expect(p.nets[0].preset).toBe("here1");
     expect(p.nets[1].preset).toBe("");
     expect(isEmptyPlan({ ...p, sites: [], nets: [] })).toBe(true);
+  });
+
+  it("carries routes compactly and reads them back", () => {
+    const shared = { ...plan(), routes: [{ id: "r1", name: "Gap run", points: [{ lat: 35.123456789, lon: -82.987654321 }, { lat: 35.2, lon: -82.9 }], checkpoints: [] }] };
+    const text = packPlan(shared, []);
+    expect(text).toContain("[35.12346,-82.98765]");
+    expect(unpackPlan(text)!.plan.routes[0].points[0]).toEqual({ lat: 35.12346, lon: -82.98765 });
   });
 });

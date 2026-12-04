@@ -29,7 +29,7 @@ import { landCoverAt } from "./landCoverTiles";
 import { connectorsDb } from "../lib/appSettings";
 import { type Environment, findEnvironment, withTreeHeight } from "../lib/environment";
 import { AUTO_ENVIRONMENT } from "../lib/landCover";
-import { distanceBetweenM, samplePath } from "../lib/geo";
+import { type LatLon, distanceBetweenM, samplePath } from "../lib/geo";
 import { sampleCount } from "../lib/profile";
 import { createPathStore, pathKey } from "../lib/pathStore";
 import { ladder } from "../lib/radioPresets";
@@ -112,6 +112,9 @@ const template = `
     ${pane("sites", "pin", "Sites", `
       <div class="site-sheets" data-out="sheets"></div>
       <div class="sheet-actions"><button type="button" class="secondary" data-action="printSheets">${rfIcon("download")}Print site sheets</button></div>`)}
+    ${pane("routes", "mapping", "Routes", `
+      <ul class="cp-list saved-routes plan-routes" data-out="routes"></ul>
+      <div class="sheet-actions"><button type="button" class="secondary" data-action="newRoute">${rfIcon("pin")}New route in Comms on the Move</button></div>`)}
     ${pane("share", "share", "Share", `
       <div class="plan-card">
         <h3 class="share-head">Export</h3>
@@ -170,6 +173,7 @@ export const planCalculator: Calculator = {
     let clearControl: { setVisible(v: boolean): void } | undefined;
     const markers = new Map<string, L.Marker>();
     let lines: L.LayerGroup | undefined;
+    let routeLayer: L.LayerGroup | undefined;
     // Each net's verdict from the last health check, by net id.
     let verdicts = new Map<string, NetVerdict>();
 
@@ -297,7 +301,7 @@ export const planCalculator: Calculator = {
     // Draws every site as a numbered marker and every net's paths in its color, the open net's bold.
     const drawMap = () => {
       if (!map) return;
-      clearControl?.setVisible(plan.sites.length > 0 || plan.nets.length > 0);
+      clearControl?.setVisible(plan.sites.length > 0 || plan.nets.length > 0 || plan.routes.length > 0);
       for (const [id, m] of markers) {
         if (!siteById(id)) {
           m.remove();
@@ -322,6 +326,17 @@ export const planCalculator: Calculator = {
         m.setIcon(radioMarker(i + 1));
         m.unbindTooltip().bindTooltip(escapeHtml(siteName(s.id)), { direction: "top", offset: [0, -30] });
       });
+      // Routes for Comms on the Move: a white line with a dark edge, under the nets.
+      routeLayer?.remove();
+      routeLayer = L.layerGroup().addTo(map);
+      for (const r of plan.routes) {
+        const pts = r.points.map((p) => [p.lat, p.lon] as [number, number]);
+        L.polyline(pts, { color: "#0b0b0b", weight: 7, opacity: 0.35, interactive: false }).addTo(routeLayer);
+        L.polyline(pts, { color: "#ffffff", weight: 3.5, opacity: 0.9 })
+          .addTo(routeLayer)
+          .bindTooltip(`${escapeHtml(r.name)}<br>Route`, { sticky: true })
+          .on("click", () => openRoute(r.id));
+      }
       lines?.remove();
       lines = L.layerGroup().addTo(map);
       plan.nets.forEach((net, i) => {
@@ -356,8 +371,54 @@ export const planCalculator: Calculator = {
 
     // Fits the map to every site, or shows the default view when there are none.
     const fitAll = (m: L.Map) => {
-      if (plan.sites.length) m.fitBounds(L.latLngBounds(plan.sites.map((s) => [s.lat, s.lon] as [number, number])), { padding: [40, 40], maxZoom: 13 });
+      const pts = [...plan.sites, ...plan.routes.flatMap((r) => r.points)].map((p) => [p.lat, p.lon] as [number, number]);
+      if (pts.length) m.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 13 });
       else showDefaultView(m);
+    };
+
+    // ---- Routes: kept with the plan, drawn and edited in Comms on the Move ----
+    const COTM_KEY = "rf-toolkit:cotm";
+    // Puts a route (or none) into Comms on the Move and goes there.
+    const openRoute = (id?: string) => {
+      const r = plan.routes.find((x) => x.id === id);
+      let cotm: Record<string, unknown> = {};
+      try {
+        cotm = JSON.parse(localStorage.getItem(COTM_KEY) ?? "{}") ?? {};
+      } catch {
+        // Start fresh.
+      }
+      cotm.route = r ? r.points : [];
+      cotm.checkpoints = r ? r.checkpoints : [];
+      try {
+        localStorage.setItem(COTM_KEY, JSON.stringify(cotm));
+      } catch {
+        // Comms on the Move opens with what it had.
+      }
+      location.hash = "#cotm";
+    };
+    const renderRoutes = () => {
+      const list = out("routes");
+      list.innerHTML = plan.routes.length
+        ? plan.routes
+            .map((r) => `<li data-route="${r.id}"><button type="button" class="saved-load" data-action="openRoute"><span class="saved-name">${escapeHtml(r.name)}</span><span class="cp-dist">${routeKm(r.points)}${r.checkpoints.length ? ` · ${r.checkpoints.length} CP` : ""}</span></button><button type="button" class="secondary icon-btn" data-action="delRoute" aria-label="Delete ${escapeHtml(r.name)}">${rfIcon("close")}</button></li>`)
+            .join("")
+        : '<li class="note">None yet.</li>';
+      for (const b of list.querySelectorAll<HTMLButtonElement>('[data-action="delRoute"]')) {
+        const id = b.closest<HTMLElement>("[data-route]")!.dataset.route;
+        twoTap(b, "Tap again to delete", () => {
+          plan.routes = plan.routes.filter((r) => r.id !== id);
+          changed(false);
+          renderRoutes();
+        });
+      }
+    };
+    // A route's length in the Settings distance unit.
+    const routeKm = (pts: LatLon[]) => {
+      let m = 0;
+      for (let i = 1; i < pts.length; i++) m += distanceBetweenM(pts[i - 1], pts[i]);
+      const du = getSettings().distanceUnit === "km" ? "km" : "mi";
+      const v = fromMeters(m, du);
+      return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${du}`;
     };
 
     // Creates the map once the page is on screen; a tap adds a station to the net being placed.
@@ -788,7 +849,9 @@ export const planCalculator: Calculator = {
         lon: s.lon,
         description: plan.nets.filter((n) => n.members.includes(s.id)).map((n) => n.name).join(", ") || "Plan site",
       }));
-      const kml = buildKml(planTitle(), points, lines, RADIO_FILE);
+      const routes = plan.routes.map((r) => ({ name: r.name, from: r.points[0], to: r.points[r.points.length - 1], path: r.points, description: `Route${r.checkpoints.length ? `, ${r.checkpoints.length} checkpoints` : ""}` }));
+      const cps = plan.routes.flatMap((r) => r.checkpoints.map((c, i) => ({ name: c.name || `CP${i + 1}`, lat: c.lat, lon: c.lon, description: `${r.name}${c.note ? `: ${c.note}` : ""}` })));
+      const kml = buildKml(planTitle(), [...points, ...cps], [...routes, ...lines], RADIO_FILE);
       return { file: { name: fileName(planTitle(), "kmz"), data: buildZip([{ name: "doc.kml", data: new TextEncoder().encode(kml) }, radioIconFile()]) }, points };
     };
 
@@ -912,6 +975,7 @@ export const planCalculator: Calculator = {
       if (structure) {
         renderNets();
         renderSheets();
+        renderRoutes();
       } else refreshSheets();
       drawMap();
       void renderHealth();
@@ -932,6 +996,12 @@ export const planCalculator: Calculator = {
       hint("");
       changed(true);
     });
+    out("routes").addEventListener("click", (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-action="openRoute"]');
+      if (b) openRoute(b.closest<HTMLElement>("[data-route]")!.dataset.route);
+    });
+    form.querySelector('[data-action="newRoute"]')!.addEventListener("click", () => openRoute());
+    renderRoutes();
     form.querySelector('[data-action="addNet"]')!.addEventListener("click", () => {
       if (plan.nets.length >= MAX_NETS) return;
       const net = newNet((out("newType") as HTMLSelectElement).value as NetType, plan.nets.length + 1);
