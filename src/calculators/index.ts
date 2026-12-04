@@ -6,6 +6,7 @@ import { converterCalculator } from "./converter";
 import { coverageCalculator } from "./coverage";
 import { cotmCalculator } from "./cotm";
 import { ipNetworksCalculator } from "./ipNetworks";
+import { hfPlannerCalculator } from "./hfPlanner";
 import { linkBudgetCalculator } from "./linkBudget";
 import { meshCalculator } from "./mesh";
 import { planCalculator } from "./plan";
@@ -38,6 +39,7 @@ export const calculators: Calculator[] = [
   satLinkCalculator,
   satPointingCalculator,
   antennaLengthCalculator,
+  hfPlannerCalculator,
   coaxLossCalculator,
   powerPlanCalculator,
   converterCalculator,

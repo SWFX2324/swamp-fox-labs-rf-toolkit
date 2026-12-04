@@ -129,6 +129,23 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    title: "HF",
+    icon: "pattern",
+    intro: "Used by the HF Planner.",
+    items: [
+      {
+        name: "HF circuit prediction",
+        source: "ITU-R P.533-14, run with the ITU's own ITURHFProp software compiled for the browser",
+        how: "Works out which frequencies the ionosphere carries between two places at each hour, how strong the signal arrives, and on how many days of the month it beats the noise by what the mode needs. It uses the ITU's monthly maps of the ionosphere (ITU-R P.1239) and a 12-month smoothed sunspot number. Every answer matches the ITU's own test cases.",
+      },
+      {
+        name: "Radio noise",
+        source: "ITU-R P.372, from the same ITU software",
+        how: "Adds up atmospheric, galactic and man-made noise for the time, place and surroundings (quiet rural to city). On HF the noise floor usually decides what works more than the signal does.",
+      },
+    ],
+  },
+  {
     title: "Feed line",
     icon: "coax",
     items: [

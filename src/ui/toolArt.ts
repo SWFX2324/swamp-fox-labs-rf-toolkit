@@ -39,6 +39,9 @@ const ART: Record<string, string> = {
     <path class="a" d="M12 15h22m-5-4 5 4-5 4M36 33H14m5-4-5 4 5 4"/>`,
   ready: `<rect class="f" x="9" y="8" width="30" height="34" rx="3"/><rect x="18" y="5" width="12" height="6" rx="1.5"/>
     <path class="a" d="m14 19 3 3 5-5m-8 12 3 3 5-5"/><path class="o" d="M26 20h8m-8 10h8m-20 7h20"/>`,
+  hf: `<path class="f" d="M4 16Q24 2 44 16v4Q24 7 4 20z"/><path class="g" d="M3 43c7-6 13-7 20-3 7-5 15-6 22 3z"/>
+    <path d="M24 40V28m-9 0h18"/><path class="a t" d="M23 27 17 13m8 14 6-14"/><path class="a" d="M17 13l-5 25m19-25 5 25"/>
+    <circle class="d" cx="12" cy="38" r="2.4"/><circle class="d" cx="36" cy="38" r="2.4"/>`,
   ipnet: `<rect class="f" x="5" y="6" width="11" height="8" rx="1.5"/><rect class="f" x="18.5" y="6" width="11" height="8" rx="1.5"/><rect class="f" x="32" y="6" width="11" height="8" rx="1.5"/>
     <path class="a" d="M10.5 14v6m13.5-6v6m13.5-6v6"/><rect class="f" x="6" y="20" width="36" height="8" rx="2"/><path class="o" d="M11 24h2m4 0h2m4 0h2m4 0h2"/>
     <path class="a" d="M24 28v6"/><circle class="f" cx="24" cy="38" r="5"/><circle cx="24" cy="38" r="5"/><path class="o" d="M21 38h6m-3-3v6"/>`,

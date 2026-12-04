@@ -23,6 +23,7 @@ const PAGES: [hash: string, name: string, shows: string][] = [
   ["cosite", "Interference Planner", ".cs-row"],
   ["cotm", "Comms on the Move", ".cotm-map"],
   ["ipnet", "IP Networks", ".osi-grid"],
+  ["hf", "HF Planner", ".hf-page .card"],
   ["ready", "Ready Check", ".ready-verdict:not(:empty)"],
   ["troubleshoot", "Troubleshooter", ".ts-symptom"],
   ["settings", "Settings", '[data-out="summary"] .tile'],

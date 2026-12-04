@@ -44,7 +44,9 @@ export default defineConfig({
       workbox: {
         // App shell plus the bundled SVGs (the topographic page background) and the
         // 3D view with its MapLibre worker (.mjs), so it all works offline.
-        globPatterns: ["**/*.{js,mjs,css,html,svg,webp}"],
+        // The HF engine's .wasm too; its monthly data (hf/*.hfz, about 6 MB a month) is
+        // cached below as each month is first used, not precached.
+        globPatterns: ["**/*.{js,mjs,css,html,svg,webp,wasm}"],
         // The stable site's service worker covers the whole repo path, so it
         // leaves the beta's pages to the network (and the beta's own worker).
         navigateFallbackDenylist: beta ? [] : [/\/beta\//],
@@ -55,6 +57,17 @@ export default defineConfig({
         // Esri Clarity imagery (clarity.maptiles.arcgis.com) is left out on purpose:
         // Esri doesn't allow its tiles to be stored for offline use.
         runtimeCaching: [
+          {
+            // The ITU HF engine's data: ionosphere maps and noise data by month.
+            // Fixed files, so kept until evicted once fetched.
+            urlPattern: ({ url }) => url.origin === self.location.origin && /\/hf\/[^/]+\.hfz$/.test(url.pathname),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "hf-data",
+              expiration: { maxEntries: 40 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
           {
             // OpenStreetMap tiles, used by both the Streets and Dark maps. Fetched
             // with CORS, so this can't share a cache with older no-CORS copies.

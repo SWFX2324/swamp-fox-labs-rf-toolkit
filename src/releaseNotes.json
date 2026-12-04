@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "2026.12.4.2",
+      "date": "2026-12-04",
+      "notes": {
+        "feature": [
+          "New tool: HF Planner. How an HF link between two places holds up through the day, frequency by frequency, as the share of days it works. From NVIS nets to long paths.",
+          "HF Planner: predictions come from the ITU's own HF software (ITU-R P.533-14 with P.372 noise), running in the browser and matching the ITU's test cases exactly. Each month's data downloads the first time it's used and then works offline.",
+          "HF Planner: best frequency by hour, a reliability grid, the highest usable frequency through the day, and the dipole to put up."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.4.1",
       "date": "2026-12-04",
       "notes": {
