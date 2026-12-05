@@ -5,15 +5,38 @@ import type { HfReply, HfRequest } from "./hfWorker";
 
 let worker: Worker | undefined;
 let nextId = 1;
-const pending = new Map<number, (r: HfReply) => void>();
+const pending = new Map<number, { resolve: (r: HfReply) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+
+/** One run's limit, ms: a run takes seconds, plus a first download of a month's data (about 7 MB) on a slow signal. */
+export const HF_RUN_TIMEOUT_MS = 300_000;
+
+/** Stops the worker and fails every run waiting on it; the next run starts a fresh one. */
+function resetWorker(err: Error): void {
+  worker?.terminate();
+  worker = undefined;
+  for (const p of pending.values()) {
+    clearTimeout(p.timer);
+    p.reject(err);
+  }
+  pending.clear();
+}
 
 function getWorker(): Worker {
   if (!worker) {
     worker = new Worker(new URL("./hfWorker.ts", import.meta.url), { type: "module" });
     worker.onmessage = (e: MessageEvent<HfReply>) => {
-      pending.get(e.data.id)?.(e.data);
+      const p = pending.get(e.data.id);
+      if (!p) return;
+      clearTimeout(p.timer);
       pending.delete(e.data.id);
+      p.resolve(e.data);
     };
+    // The worker failed to load or crashed (for example, out of memory).
+    worker.onerror = (e) => {
+      e.preventDefault();
+      resetWorker(new Error("The HF engine stopped on this device."));
+    };
+    worker.onmessageerror = () => resetWorker(new Error("The HF engine stopped on this device."));
   }
   return worker;
 }
@@ -23,8 +46,17 @@ export function runInput(input: string, months: number[], files?: Record<string,
   const id = nextId++;
   const req: HfRequest = { id, input, months, files };
   return new Promise((resolve, reject) => {
-    pending.set(id, (r) => (r.ok ? resolve({ report: r.report, log: r.log }) : reject(Object.assign(new Error(r.error), { log: r.log }))));
-    getWorker().postMessage(req);
+    const timer = setTimeout(() => resetWorker(new Error("The HF engine took too long and was stopped.")), HF_RUN_TIMEOUT_MS);
+    pending.set(id, {
+      resolve: (r) => (r.ok ? resolve({ report: r.report, log: r.log }) : reject(Object.assign(new Error(r.error), { log: r.log }))),
+      reject,
+      timer,
+    });
+    try {
+      getWorker().postMessage(req);
+    } catch (err) {
+      resetWorker(err instanceof Error ? err : new Error(String(err)));
+    }
   });
 }
 

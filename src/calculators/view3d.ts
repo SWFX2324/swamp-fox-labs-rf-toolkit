@@ -493,6 +493,26 @@ export function open3DView(first: Scene3D): View3D {
   // Missing tiles (no imagery for a spot, or offline) shouldn't fill the console.
   map.on("error", () => {});
 
+  // Phones take the 3D graphics back when memory runs short or the app goes to
+  // the background, leaving a black view. MapLibre redraws if the browser gives
+  // them back; if it hasn't after a few seconds, say so instead of staying black.
+  let lostTimer: ReturnType<typeof setTimeout> | undefined;
+  map.on("webglcontextlost", () => {
+    clearTimeout(lostTimer);
+    lostTimer = setTimeout(() => {
+      if (!open || el("map").querySelector(".view3d-lost")) return;
+      const lost = document.createElement("div");
+      lost.className = "view3d-lost";
+      lost.innerHTML = '<p>The 3D view stopped drawing because the device needed its memory. Close it and open 3D mode again.</p><button type="button">Close 3D view</button>';
+      lost.querySelector("button")!.addEventListener("click", close);
+      el("map").append(lost);
+    }, 3000);
+  });
+  map.on("webglcontextrestored", () => {
+    clearTimeout(lostTimer);
+    el("map").querySelector(".view3d-lost")?.remove();
+  });
+
   const air = airLayer(() => scene, () => exaggeration);
   air.showLos = losBox.checked;
 

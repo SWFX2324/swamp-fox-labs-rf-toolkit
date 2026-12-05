@@ -1,4 +1,5 @@
 import { THEME_EVENT, cssColor } from "./theme";
+import { loadErrorText, shortReason } from "../lib/errors";
 import { PATTERNS_EVENT, importedPattern, openPatternManager, patternBeam, patternChoices, patternGain, patternOptionsHtml, patternWarning, refillPatternSelect } from "./patternLibrary";
 import { escapeHtml } from "../lib/html";
 import { rfIcon } from "../ui/rfIcons";
@@ -874,13 +875,14 @@ export const coverageCalculator: Calculator = {
       } catch (err) {
         if (controller.signal.aborted) return;
         setStatus(
-          navigator.onLine ? `Couldn't load terrain: ${(err as Error).message}` : "No connection, and this area's terrain isn't saved yet.",
+          loadErrorText(err, "this area's terrain"),
           true,
         );
         return;
       }
       if (controller.signal.aborted) return;
       let coverGrid: LandCoverGrid | undefined;
+      let coverNote = "";
       if (autoCover()) {
         coverGrid = new LandCoverGrid(z);
         try {
@@ -891,6 +893,7 @@ export const coverageCalculator: Calculator = {
         } catch (err) {
           if (controller.signal.aborted) return;
           coverGrid = undefined;
+          coverNote = `Land cover didn't load (${shortReason(err)}), so ${fallbackEnvironment().name} is used everywhere (the land-cover fallback in Settings).`;
         }
       }
       if (controller.signal.aborted) return;
@@ -913,7 +916,7 @@ export const coverageCalculator: Calculator = {
       });
       sampledFor = sampleKey();
       recompute();
-      setStatus("");
+      setStatus(coverNote, Boolean(coverNote));
     };
 
     // Saves and redraws after any input changes.

@@ -436,7 +436,13 @@ export const hfPlannerCalculator: Calculator = {
         const message = (e as Error).message;
         // A failed fetch means no connection, even when the browser thinks it's online.
         const offline = !navigator.onLine || (!fetchedMonths.has(month) && /fetch|network|load/i.test(message));
-        status(offline ? `No connection, and ${MONTHS[month - 1]}'s data isn't saved. Save months in App Health.` : `The prediction didn't run: ${message}`);
+        status(
+          offline
+            ? `No connection, and ${MONTHS[month - 1]}'s data isn't saved. Save months in App Health.`
+            : message.startsWith("The HF engine")
+              ? `${message} Try again.`
+              : `The prediction didn't run: ${message}`,
+        );
       }
     };
 

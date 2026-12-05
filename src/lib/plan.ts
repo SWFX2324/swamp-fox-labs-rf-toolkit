@@ -7,6 +7,7 @@
 // One active plan is kept on the device. Like share links, what's read back
 // is checked field by field, so a damaged entry can't break the page.
 
+import { setAside } from "./setAside";
 import { findDesign } from "./antenna";
 import type { LatLon } from "./geo";
 import type { SiteRadio } from "./intermod";
@@ -307,6 +308,7 @@ export function loadPlan(storage: StorageLike): Plan {
   try {
     plan = cleanPlan(JSON.parse(storage.getItem(PLAN_KEY) ?? "{}"));
   } catch {
+    setAside(storage, PLAN_KEY);
     plan = emptyPlan();
   }
   return adoptOldRoutes(storage, plan);

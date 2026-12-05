@@ -13,11 +13,11 @@ import { radioMarker } from "./radioIcon";
 import { twoTap } from "./twoTap";
 import { openNetIn } from "./planSession";
 import { adoptPreset, loadPresets } from "./presetManager";
-import { IMPORT_ACCEPT, NO_POINTS, SHARE_ICONS, downloadFile } from "./planBar";
+import { IMPORT_ACCEPT, SHARE_ICONS, downloadFile } from "./planBar";
 import { scanPlanQr, showPlanQr } from "./qrShare";
 import { RADIO_FILE, radioIconFile } from "./radioIcon";
 import { buildKml, buildZip, fileName } from "../lib/export";
-import { MAX_IMPORT_BYTES, buildDataPackage, importPoints } from "../lib/tak";
+import { MAX_IMPORT_BYTES, buildDataPackage, emptyImportText, importPoints } from "../lib/tak";
 import { linkLineStyle } from "../lib/linkLines";
 import { type SharedPlan, isEmptyPlan, packPlan, planFromShareHash, planShareHash, unpackPlan, withPresetIds } from "../lib/planShare";
 import { kindWords, mhz, offWords } from "./cosite";
@@ -948,7 +948,7 @@ export const planCalculator: Calculator = {
         // Points from a map file become sites, ready to add to nets.
         const points = await importPoints(file.name, bytes);
         if (!points.length) {
-          shareStatus(NO_POINTS);
+          shareStatus(await emptyImportText(file.name, bytes, "points"));
           return;
         }
         const room = MAX_SITES - plan.sites.length;
@@ -963,7 +963,7 @@ export const planCalculator: Calculator = {
             : `No room for more sites (up to ${MAX_SITES}).`,
         );
       } catch {
-        shareStatus("That file couldn't be read.");
+        shareStatus("That file couldn't be read. It may be damaged or cut off.");
       }
     });
     // These are share controls, not plan edits.

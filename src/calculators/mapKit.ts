@@ -4,6 +4,7 @@ import { rfIcon } from "../ui/rfIcons";
 // Satellite (USGS Satellite when offline); a choice is remembered for that theme
 // across every map in the app.
 
+import { errorMessage, showNotice } from "./appNotice";
 import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { SENTINEL_MAX_ZOOM, SENTINEL_URL, SENTINEL_YEAR, USGS_MAX_ZOOM, USGS_URL } from "../lib/offlineArea";
@@ -404,6 +405,16 @@ export interface Control3D {
  * to show; the 2D map's view is used when there are no points. The 3D view's
  * code (and MapLibre) loads only when the button is pressed.
  */
+/** Says why the 3D view didn't open, in the app's notice bar rather than a browser pop-up. */
+const view3dFailed = (err: unknown) =>
+  showNotice(
+    "view3d",
+    err instanceof Error && /dynamically imported module|importing a module script|module script failed/i.test(err.message)
+      ? "The 3D view couldn't load. Reload the app and try again."
+      : `The 3D view couldn't open: ${errorMessage(err)}`,
+    { reload: true },
+  );
+
 export function add3DControl(map: L.Map, scene: () => Omit<Scene3D, "center" | "zoom">): Control3D {
   let view: View3D | undefined;
   // The scene with the 2D map's current center and zoom added.
@@ -417,7 +428,7 @@ export function add3DControl(map: L.Map, scene: () => Omit<Scene3D, "center" | "
       .then((m) => {
         view = m.open3DView(full());
       })
-      .catch(() => alert("The 3D view couldn't load. It needs a connection the first time it's used."));
+      .catch(view3dFailed);
   const slot = taskbarSlot(map, "view3d");
   if (slot) {
     const b = taskButton("3D mode", TASK_ICONS.view3d);
@@ -448,7 +459,7 @@ export function add3DControl(map: L.Map, scene: () => Omit<Scene3D, "center" | "
           .then((m) => {
             view = m.open3DView(full());
           })
-          .catch(() => alert("The 3D view couldn't load. It needs a connection the first time it's used."));
+          .catch(view3dFailed);
       });
       return bar;
     },

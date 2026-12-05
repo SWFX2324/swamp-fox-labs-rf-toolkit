@@ -1,4 +1,5 @@
 import { rfIcon } from "./ui/rfIcons";
+import { SET_ASIDE_EVENT } from "./lib/setAside";
 import "./style.css";
 import { registerSW } from "virtual:pwa-register";
 import releaseNotes from "./releaseNotes.json";
@@ -14,6 +15,17 @@ import { startReadyFlag } from "./calculators/readyFlag";
 import { expandShareHash } from "./lib/planCompress";
 import { maybeStartTour } from "./calculators/tour";
 import { planSessionBar, settlePlanSession } from "./calculators/planSession";
+import { catchUnhandledErrors, pageErrorCard, showNotice } from "./calculators/appNotice";
+import { watchStorageWrites } from "./calculators/storageWatch";
+
+// Errors no page handled get a notice instead of failing silently, and a save
+// the browser refuses (storage full or blocked) gets one too.
+catchUnhandledErrors();
+watchStorageWrites();
+// Saved work that couldn't be read was kept aside before the page started fresh.
+window.addEventListener(SET_ASIDE_EVENT, () =>
+  showNotice("set-aside", "Some saved work couldn't be read, so this page started fresh. The unreadable copy was kept and goes into App Health backups.", { once: true }),
+);
 
 // The pictures' sky: morning, afternoon or night, by the clock unless Settings picks one.
 startSky();
@@ -69,10 +81,16 @@ function show(): void {
   document.querySelector("#settingsLink")?.toggleAttribute("aria-current", calc?.id === "settings");
   document.querySelector("#aboutLink")?.toggleAttribute("aria-current", calc?.id === "about");
   // A plan's net left open in a tool comes back into the plan before another page shows.
-  settlePlanSession(calc?.id ?? "home");
-  app.replaceChildren(calc ? calc.render() : renderHome());
-  const planBar = calc && planSessionBar(calc.id);
-  if (planBar) app.prepend(planBar);
+  // A page that fails to open shows a card saying so, not a blank screen.
+  try {
+    settlePlanSession(calc?.id ?? "home");
+    app.replaceChildren(calc ? calc.render() : renderHome());
+    const planBar = calc && planSessionBar(calc.id);
+    if (planBar) app.prepend(planBar);
+  } catch (err) {
+    console.error(err);
+    app.replaceChildren(pageErrorCard(calc?.title ?? "The home page", err));
+  }
   document.title = calc ? `${calc.title} · ${APP_NAME}` : APP_NAME;
   if (!calc) window.scrollTo(0, 0);
   // A first visit to the home page, Link, Coverage or Mesh gets a few skippable tips.

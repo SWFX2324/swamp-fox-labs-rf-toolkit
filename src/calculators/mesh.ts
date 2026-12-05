@@ -1,4 +1,6 @@
 import { escapeHtml } from "../lib/html";
+import { setAside } from "../lib/setAside";
+import { loadErrorText, shortReason } from "../lib/errors";
 import { PATTERNS_EVENT, openPatternManager, patternBeam, patternChoices, patternGain, patternOptionsHtml, patternWarning } from "./patternLibrary";
 import { rfIcon } from "../ui/rfIcons";
 // Mesh Analysis: drop nodes on a map and see every node-to-node link over
@@ -368,6 +370,7 @@ function loadState(settingDefaults: Record<string, string>): { settings: Record<
       : [];
     return { settings: tabValues(saved.settings, settingDefaults, legacySettingDefaults), nodes, traffic: cleanTraffic(saved.traffic, nodes.length) };
   } catch {
+    setAside(localStorage, STORAGE_KEY);
     return { settings: { ...settingDefaults }, nodes: [], traffic: { gateway: 0, flows: [] } };
   }
 }
@@ -772,8 +775,8 @@ export const meshCalculator: Calculator = {
         cover = mine;
         landCoverAt(nodes)
           .then((p) => (mine.points = p))
-          .catch((err: Error) => {
-            mine.error = navigator.onLine ? err.message : "no connection, and this area isn't saved";
+          .catch((err: unknown) => {
+            mine.error = shortReason(err);
           })
           .finally(() => cover === mine && recompute());
       }
@@ -1156,7 +1159,7 @@ export const meshCalculator: Calculator = {
         } catch (err) {
           if (controller.signal.aborted) return;
           terrain.set(key, "error");
-          lastError = (err as Error).message;
+          lastError = shortReason(err);
         }
         recompute();
       }
@@ -1165,7 +1168,7 @@ export const meshCalculator: Calculator = {
       const offline = typeof navigator !== "undefined" && !navigator.onLine;
       setStatus(
         failed
-          ? `Some terrain couldn't load (${offline ? "no connection" : lastError || "service error"}), so those links use free-space loss only.`
+          ? `Some terrain couldn't load (${offline ? "no connection, and this area isn't saved" : lastError || "server error"}), so those links use free-space loss only.`
           : "",
         failed,
       );
@@ -1466,7 +1469,7 @@ export const meshCalculator: Calculator = {
         );
       } catch (err) {
         if (!controller.signal.aborted)
-          setPlaceStatus(navigator.onLine ? `Couldn't search: ${(err as Error).message}` : "No connection, and this area's terrain isn't saved yet.", true);
+          setPlaceStatus(loadErrorText(err, "this area's terrain"), true);
       } finally {
         if (placing === controller) placing = undefined;
         button.textContent = "Find a spot";

@@ -1,6 +1,7 @@
 // Terrain kept on the device so paths work without a connection: a small
 // automatic cache of recent profiles, and paths the user saves by name.
 
+import { setAside } from "./setAside";
 import { type LatLon, formatLatLon } from "./geo";
 
 export interface StorageLike {
@@ -35,6 +36,7 @@ function read<T>(storage: StorageLike, key: string): T[] {
     const value = JSON.parse(storage.getItem(key) ?? "[]");
     return Array.isArray(value) ? value : [];
   } catch {
+    if (key === SAVED_KEY) setAside(storage, key);
     return [];
   }
 }

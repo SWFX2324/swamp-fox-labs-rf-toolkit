@@ -392,3 +392,27 @@ async function routeIn(name: string, bytes: Uint8Array, depth: number, budget: I
   if (/<event\b/i.test(text)) return { lines: linesFromCot(text), points: pointsFromCot(text) };
   return { lines: [], points: [] };
 }
+
+/**
+ * Why an import found nothing, as a sentence: too large, a damaged zip, a zip
+ * or file that isn't a map file, or a map file without what was wanted.
+ */
+export async function emptyImportText(name: string, bytes: Uint8Array, want: "points" | "route"): Promise<string> {
+  const formats = want === "route" ? "KML, KMZ, GPX and TAK routes work." : "Sites come from KML, KMZ, CoT or a TAK data package.";
+  const mapFile = want === "route" ? /\.(kml|kmz|cot|xml|zip|gpx)$/i : /\.(kml|kmz|cot|xml|zip)$/i;
+  if (bytes.length > MAX_IMPORT_BYTES) return "That file is over 20 MB, too large to import.";
+  if (bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    const files = await readZip(bytes);
+    if (!files?.length) return "That zip file is damaged or empty.";
+    if (!files.some((f) => mapFile.test(f.name) && !/manifest\.xml$/i.test(f.name))) return `That zip has no map files in it. ${formats}`;
+  } else {
+    const text = new TextDecoder().decode(bytes.subarray(0, 64 * 1024));
+    const gpx = /<gpx\b/i.test(text) || /\.gpx$/i.test(name);
+    const known = /<kml\b/i.test(text) || /\.kml$/i.test(name) || /<event\b/i.test(text) || (want === "route" && gpx);
+    if (gpx && !known) return `GPX files import as routes in Comms on the Move. ${formats}`;
+    if (!known) return `That isn't a map file. ${formats}`;
+  }
+  return want === "route"
+    ? "No route line found in that file. A route needs a path or track, not only points."
+    : "No named points found in that file. Sites need placemarks or markers, not only lines.";
+}

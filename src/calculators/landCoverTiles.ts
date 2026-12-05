@@ -3,6 +3,7 @@
 // service worker keeps the tiles, so areas seen before work offline.
 
 import type { LatLon } from "../lib/geo";
+import { fetchWithRetry } from "../lib/errors";
 import { LAND_COVER_POINT_ZOOM, LandCoverGrid, type LandCoverPoint, decodeLandCover, landCoverUrl } from "../lib/landCover";
 import { type TileId, tilesForPoints } from "../lib/terrainTiles";
 
@@ -17,8 +18,7 @@ async function loadTile(tile: TileId, signal?: AbortSignal): Promise<Uint8Array>
   const key = `${tile.z}/${tile.x}/${tile.y}`;
   const cached = decoded.get(key);
   if (cached) return cached;
-  const res = await fetch(landCoverUrl(tile), { signal });
-  if (!res.ok) throw new Error(`Land-cover map returned ${res.status}`);
+  const res = await fetchWithRetry(landCoverUrl(tile), signal);
   const blob = await res.blob();
   // The service answers some errors with JSON and a 200.
   if (!blob.type.startsWith("image/")) throw new Error("Land-cover map sent no image");

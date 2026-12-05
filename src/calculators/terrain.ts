@@ -2,6 +2,7 @@
 // (and an optional relay between them), the elevation profile between them,
 // and how well the path clears it.
 
+import { loadErrorText } from "../lib/errors";
 import { rfIcon } from "../ui/rfIcons";
 import { twoTap } from "./twoTap";
 import { escapeHtml } from "../lib/html";
@@ -11,9 +12,9 @@ import type { EditField, Link3D, Point3D } from "../lib/scene3d";
 import { type RelaySurface, hopMarginDb, topCandidates } from "../lib/relay";
 import { type RelayFinderInputs, findRelay, surfaceImage } from "./relayFinder";
 import { type ExportPoint, buildKml, buildZip } from "../lib/export";
-import { IMPORT_ACCEPT, NO_POINTS, SHARE_ICONS, downloadFile } from "./planBar";
+import { IMPORT_ACCEPT, SHARE_ICONS, downloadFile } from "./planBar";
 import { scanPlanQr, showPlanQr } from "./qrShare";
-import { MAX_IMPORT_BYTES, buildDataPackage, importPoints } from "../lib/tak";
+import { MAX_IMPORT_BYTES, buildDataPackage, emptyImportText, importPoints } from "../lib/tak";
 import { drawLinkLine, linkLegend } from "./linkLine";
 import { type LinkQuality, linkLineLabels, linkLineStyle } from "../lib/linkLines";
 import { locateButton, locateMe } from "./locate";
@@ -423,13 +424,7 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
       setStatus("");
     } catch (err) {
       if (controller.signal.aborted) return;
-      const offline = typeof navigator !== "undefined" && !navigator.onLine;
-      setStatus(
-        offline
-          ? "No connection, so terrain can't load. The rest of the link budget still works."
-          : `Couldn't load terrain: ${(err as Error).message}`,
-        true,
-      );
+      setStatus(`${loadErrorText(err, "this path's terrain")} The rest of the link budget still works.`, true);
     }
     onPathChange();
   };
@@ -461,7 +456,7 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
       relayElevations = [results[0], results[1]];
     } catch (err) {
       if (controller.signal.aborted) return;
-      setStatus(`Couldn't load terrain for the relay's hops: ${(err as Error).message}`, true);
+      setStatus(loadErrorText(err, "terrain for the relay's hops"), true);
     }
     onPathChange();
   };
@@ -570,7 +565,7 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
       if (map) map.fitBounds(L.latLngBounds([found.box.south, found.box.west], [found.box.north, found.box.east]), { padding: [10, 10] });
     } catch (err) {
       if (!controller.signal.aborted)
-        setStatus(navigator.onLine ? `Couldn't run the relay finder: ${(err as Error).message}` : "No connection, and this area's terrain isn't saved yet.", true);
+        setStatus(loadErrorText(err, "this area's terrain"), true);
     } finally {
       if (finding === controller) {
         el("findRelay").textContent = "Recommend";
@@ -999,14 +994,16 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
     }
     setStatus("Reading…");
     let points: Awaited<ReturnType<typeof importPoints>>;
+    let bytes: Uint8Array;
     try {
-      points = await importPoints(file.name, new Uint8Array(await file.arrayBuffer()));
+      bytes = new Uint8Array(await file.arrayBuffer());
+      points = await importPoints(file.name, bytes);
     } catch {
-      setStatus("That file couldn't be read.", true);
+      setStatus("That file couldn't be read. It may be damaged or cut off.", true);
       return;
     }
     if (!points.length) {
-      setStatus(NO_POINTS, true);
+      setStatus(await emptyImportText(file.name, bytes, "points"), true);
       return;
     }
     const replace = !!tx && !!rx;

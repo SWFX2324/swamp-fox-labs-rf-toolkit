@@ -1,6 +1,27 @@
 {
   "releases": [
     {
+      "version": "2026.12.5.3",
+      "date": "2026-12-05",
+      "notes": {
+        "feature": [
+          "A page that fails to open now says so, with Reload and Home, instead of a blank screen. Unexpected errors show a notice with Reload.",
+          "A notice now says when this device's storage is full or blocked and changes aren't being saved.",
+          "Saved work that can't be read is kept aside before the page starts fresh, and goes into App Health backups."
+        ],
+        "fix": [
+          "Terrain and map downloads now give up after 20 seconds on a weak signal and retry once, instead of hanging.",
+          "Link, Coverage, Mesh, COTM and the relay finder now say plainly when there's no connection, the connection is too slow or the server didn't answer.",
+          "Coverage now says when land cover didn't load and the fallback environment was used.",
+          "HF Planner: a stuck or crashed engine now restarts and says so instead of predicting forever.",
+          "3D view: a view the device stops drawing now says so instead of staying black. Load failures show in the app, not a pop-up.",
+          "Imports now say why nothing came in: not a map file, a damaged zip, or no points or route in it."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.5.2",
       "date": "2026-12-05",
       "notes": {

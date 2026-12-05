@@ -3,6 +3,7 @@
 // untrusted input, so everything read from one is validated: only known
 // settings as short strings, and finite coordinates.
 
+import { setAside } from "./setAside";
 import type { StorageLike } from "./pathStore";
 import { isFilePatternId } from "./antennaFile";
 import { type RadioPreset, cleanPreset, cleanPresets } from "./radioPresets";
@@ -137,6 +138,7 @@ export function createPlanStore(storage: StorageLike, toolId: string, settingNam
         return plan && typeof p.name === "string" ? [{ ...plan, name: p.name, savedAt: String(p.savedAt ?? "") }] : [];
       });
     } catch {
+      setAside(storage, key);
       return [];
     }
   };

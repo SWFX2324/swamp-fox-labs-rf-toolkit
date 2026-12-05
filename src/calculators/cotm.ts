@@ -3,6 +3,7 @@
 // best of one or more fixed stations; Coverage steps the vehicle along the route with its coverage.
 // The math is in lib/cotm.ts; terrain comes from the same tiles as Coverage.
 
+import { loadErrorText } from "../lib/errors";
 import * as L from "leaflet";
 import type { Calculator } from ".";
 import { type ClearControl, type Control3D, DATA_ATTRIBUTION, add3DControl, addClearControl, createMap, showDefaultView } from "./mapKit";
@@ -20,7 +21,7 @@ import { type LatLon, distanceBetweenM, samplePath } from "../lib/geo";
 import { EARTH_RADIUS_M } from "../lib/horizon";
 import { sampleCount } from "../lib/profile";
 import { ElevationGrid, chooseZoom, tilesCovering } from "../lib/terrainTiles";
-import { MAX_IMPORT_BYTES, importRoute } from "../lib/tak";
+import { MAX_IMPORT_BYTES, emptyImportText, importRoute } from "../lib/tak";
 import { MAX_ROUTES, type PlanRoute, loadPlan, newId, savePlan } from "../lib/plan";
 import { MODES, VOICE_QUALITIES, qualityAllowanceDb } from "../lib/modes";
 import { fromMeters, toMeters, wattsToDbm } from "../lib/units";
@@ -755,8 +756,9 @@ export const cotmCalculator: Calculator = {
       if (!file) return;
       if (file.size > MAX_IMPORT_BYTES) return hint("That file is over 20 MB, too large to import.");
       try {
-        const { lines, points } = await importRoute(file.name, new Uint8Array(await file.arrayBuffer()));
-        if (!lines.length) return hint("No route line found in that file. KML, KMZ, GPX and TAK routes work.");
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const { lines, points } = await importRoute(file.name, bytes);
+        if (!lines.length) return hint(await emptyImportText(file.name, bytes, "route"));
         // The longest line is the route; the file's named points near it become checkpoints.
         const line = lines.reduce((a, b) => (routeLengthM(b.points) > routeLengthM(a.points) ? b : a));
         state.route = line.points.slice(0, MAX_ROUTE_POINTS);
@@ -771,7 +773,7 @@ export const cotmCalculator: Calculator = {
         if (map) fitAll(map);
         hint(`Imported ${line.name ? `"${line.name}"` : "the route"}${state.checkpoints.length ? ` with ${state.checkpoints.length} ${state.checkpoints.length === 1 ? "checkpoint" : "checkpoints"}` : ""}.`);
       } catch {
-        hint("That file couldn't be read.");
+        hint("That file couldn't be read. It may be damaged or cut off.");
       }
     });
 
@@ -868,7 +870,7 @@ export const cotmCalculator: Calculator = {
         drawMap();
       } catch (err) {
         if (controller.signal.aborted) return;
-        status(navigator.onLine ? `Couldn't load terrain: ${(err as Error).message}` : "No connection, and this area's terrain isn't saved yet.");
+        status(loadErrorText(err, "this route's terrain"));
       }
     };
     form.querySelector('[data-action="run"]')!.addEventListener("click", () => void run());

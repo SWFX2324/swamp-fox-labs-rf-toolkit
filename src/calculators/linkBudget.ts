@@ -1,4 +1,5 @@
 import { escapeHtml } from "../lib/html";
+import { shortReason } from "../lib/errors";
 import { PANE_ICONS, moveModeBar, pane, setupMapFirst, sideToggles } from "./mapFirst";
 import { type PlanNode, decodePlan, encodePlan, planFromHash } from "../lib/plans";
 import { enhanceFields } from "./fieldHelp";
@@ -593,8 +594,8 @@ export const linkBudgetCalculator: Calculator = {
         cover = mine;
         landCoverAt([pins.tx, pins.rx])
           .then(([a, b]) => (mine.ends = [a, b]))
-          .catch((err: Error) => {
-            mine.error = navigator.onLine ? err.message : "no connection, and this area isn't saved";
+          .catch((err: unknown) => {
+            mine.error = shortReason(err);
           })
           .finally(() => cover === mine && update());
       }

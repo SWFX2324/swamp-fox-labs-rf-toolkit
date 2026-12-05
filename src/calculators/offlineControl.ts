@@ -4,6 +4,7 @@ import { rfIcon } from "../ui/rfIcons";
 // what's on screen, in the same caches the service worker reads from.
 
 import * as L from "leaflet";
+import { ServerError, fetchWithRetry } from "../lib/errors";
 import { IMAGERY_CACHE, LAND_COVER_CACHE, type OfflinePlan, type OfflineTile, TERRAIN_CACHE, planOfflineArea } from "../lib/offlineArea";
 
 const CONCURRENT = 4;
@@ -15,9 +16,12 @@ const formatMb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1e6))} MB`
 async function saveTile(tile: OfflineTile, signal: AbortSignal): Promise<boolean> {
   const cache = await caches.open(tile.cache);
   if (await cache.match(tile.url)) return true;
-  const res = await fetch(tile.url, { signal });
-  if (!res.ok) return false;
-  await cache.put(tile.url, res);
+  try {
+    await cache.put(tile.url, await fetchWithRetry(tile.url, signal));
+  } catch (err) {
+    if (err instanceof ServerError) return false;
+    throw err;
+  }
   return true;
 }
 

@@ -4,6 +4,7 @@
 // areas seen before work offline.
 
 import type { LatLon } from "../lib/geo";
+import { fetchWithRetry } from "../lib/errors";
 import { ElevationGrid, type TileId, decodeTile, pathHeights, tileUrl, tilesForPoints, zoomForPoints } from "../lib/terrainTiles";
 
 // Decoded tiles, kept for this page load.
@@ -18,8 +19,7 @@ export async function loadTile(tile: TileId, signal?: AbortSignal): Promise<Floa
   const key = `${tile.z}/${tile.x}/${tile.y}`;
   const cached = decoded.get(key);
   if (cached) return cached;
-  const res = await fetch(tileUrl(tile), { signal });
-  if (!res.ok) throw new Error(`Terrain tile returned ${res.status}`);
+  const res = await fetchWithRetry(tileUrl(tile), signal);
   const bitmap = await createImageBitmap(await res.blob());
   const canvas = document.createElement("canvas");
   canvas.width = bitmap.width;

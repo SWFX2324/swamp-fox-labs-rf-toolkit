@@ -9,7 +9,7 @@ import { rfIcon } from "../ui/rfIcons";
 import type { ExportPoint } from "../lib/export";
 import { fileName } from "../lib/export";
 import { type Plan, createPlanStore, decodePlan, encodePlan, planFromHash } from "../lib/plans";
-import { type ImportedPoint, type PackageFile, MAX_IMPORT_BYTES, buildDataPackage, importPoints } from "../lib/tak";
+import { type ImportedPoint, type PackageFile, MAX_IMPORT_BYTES, buildDataPackage, emptyImportText, importPoints } from "../lib/tak";
 import { scanPlanQr, showPlanQr } from "./qrShare";
 
 const storage = {
@@ -65,7 +65,6 @@ export const SHARE_ICONS = {
 /** What the file picker for Import takes. */
 export const IMPORT_ACCEPT = ".kml,.kmz,.zip,.cot,.xml";
 /** Said when an imported file has no points. */
-export const NO_POINTS = "No named points found in that file. Import reads points from KML, KMZ, CoT or a TAK data package.";
 
 /** The bytes of a PNG data URL, for packing into a KMZ. */
 export const pngBytes = (dataUrl: string) => Uint8Array.from(atob(dataUrl.split(",")[1]), (c) => c.charCodeAt(0));
@@ -230,10 +229,11 @@ export function createPlanCard(o: PlanCardOptions): HTMLElement {
     }
     status("Reading…");
     try {
-      const points = await importPoints(file.name, new Uint8Array(await file.arrayBuffer()));
-      status(points.length ? o.onImport(points) : NO_POINTS);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const points = await importPoints(file.name, bytes);
+      status(points.length ? o.onImport(points) : await emptyImportText(file.name, bytes, "points"));
     } catch {
-      status("That file couldn't be read.");
+      status("That file couldn't be read. It may be damaged or cut off.");
     }
   });
 
