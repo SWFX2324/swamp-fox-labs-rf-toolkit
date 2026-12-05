@@ -569,26 +569,11 @@ export const hfPlannerCalculator: Calculator = {
         ${freqs.map((f, fi) => `<div class="hf-row"><b class="mono">${mhz(f)}</b>${hours.map((h, i) => `<i class="hf-${hfQuality(h.cells[fi]?.bcr ?? Number.NaN)}" data-i="${i}" data-f="${fi}"></i>`).join("")}</div>`).join("")}
         <div class="hf-key">${RATINGS.filter(([q]) => wave === "sky" || q !== "good").map(([q, range]) => `<span><i class="hf-${q}"></i>${HF_QUALITY_NAMES[q]}${range && wave === "sky" ? ` ${range}` : ""}</span>`).join("")}</div>`;
       const W = Math.round(Math.max(280, (form.querySelector(".lb-right")?.clientWidth ?? 360) - 34));
-      const raw = result.hours;
-      const groundRows = freqs.map((f) => {
-        const k = result!.runFreqs.indexOf(f);
-        const g = raw.map((h) => h.all[k]?.ground ?? Number.NaN);
-        const sky = raw.map((h) => h.all[k]?.sky ?? Number.NaN);
-        const gMin = Math.min(...g);
-        const gText = !Number.isFinite(gMin) ? "Error" : gMin >= 90 ? "Excellent all day" : gMin >= 50 ? "Marginal or better all day" : g.some((x) => x >= 50) ? "Some hours" : "No";
-        const skyGood = sky.filter(goodPlus).length;
-        const skyOk = sky.filter((x) => x >= 50).length;
-        return `<tr><td class="mono">${mhz(f)} MHz</td><td>${gText}</td><td>${skyOk ? `${skyGood ? `${skyGood} h good+, ` : ""}${skyOk} h marginal+` : "No"}</td></tr>`;
-      });
       out("more").innerHTML = `
         <section class="card">
           <h2 class="ipn-h">MUF, FOT, LUF and Critical Frequency</h2>
           ${freqChart(hours, typed ? freqs : [], W)}
           <div class="hf-key hf-lines"><span><i class="hf-k-muf"></i>MUF</span><span><i class="hf-k-fot"></i>FOT</span><span><i class="hf-k-luf"></i>LUF</span><span><i class="hf-k-fof2"></i>Critical Frequency</span></div>
-        </section>
-        <section class="card">
-          <h2 class="ipn-h">Ground wave and sky wave</h2>
-          <table class="ledger ipn-cables hf-gvs"><thead><tr><th>Frequency</th><th>Ground wave</th><th>Sky wave</th></tr></thead><tbody>${groundRows.join("")}</tbody></table>
         </section>`;
       out("ale").innerHTML = ale ? aleCard(ale) : "";
       showHour(hourIndex);

@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "2026.12.4.6",
+      "date": "2026-12-04",
+      "notes": {
+        "feature": [
+          "HF Planner: frequency lines on the MUF/FOT/LUF chart stand out better; the Ground wave and sky wave card is gone (use the Sky wave / Ground wave switch)."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.4.5",
       "date": "2026-12-04",
       "notes": {
