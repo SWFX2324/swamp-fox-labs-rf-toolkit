@@ -178,10 +178,13 @@ const KT0_DBW = -204;
 /** SNR for a received power, a noise level (dB above kT0b) and a bandwidth, as P.533 works it out. */
 export const snrDb = (prDbw: number, noiseDb: number, bandwidthHz: number) => prDbw - noiseDb - 10 * Math.log10(bandwidthHz) - KT0_DBW;
 
-export type HfQuality = "good" | "marginal" | "poor";
+export type HfQuality = "excellent" | "good" | "marginal" | "none" | "error";
 
-/** How a reliability reads: good on 90% of days or more, marginal from 50%, poor below. */
-export const hfQuality = (bcr: number): HfQuality => (bcr >= 90 ? "good" : bcr >= 50 ? "marginal" : "poor");
+/** How a reliability (% of days) reads: excellent from 90, good from 75, marginal from 50, no link below; error when there's no answer. */
+export const hfQuality = (bcr: number): HfQuality => (!Number.isFinite(bcr) ? "error" : bcr >= 90 ? "excellent" : bcr >= 75 ? "good" : bcr >= 50 ? "marginal" : "none");
+
+/** Each rating in words. */
+export const HF_QUALITY_NAMES: Record<HfQuality, string> = { excellent: "Excellent", good: "Good", marginal: "Marginal", none: "No link", error: "Error" };
 
 /** The 12-month smoothed sunspot number to start from: the planner asks the user to check the current value. */
 export const DEFAULT_SSN = 100;

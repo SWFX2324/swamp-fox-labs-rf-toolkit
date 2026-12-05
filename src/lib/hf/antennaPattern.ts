@@ -11,14 +11,24 @@
 // was checked against the ITU's NEC-computed 14 MHz dipole at 10 m
 // (ITURHFProp's dipole_14mhz_10m_aagl.13) within the tolerance in the tests.
 
-export type AntennaKind = "isotropic" | "dipole" | "inverted-v" | "whip";
+export type AntennaKind = "isotropic" | "dipole" | "inverted-v" | "efhw" | "long-wire" | "square-loop" | "nvis-loop" | "whip";
 
-export const ANTENNA_KINDS: { id: AntennaKind; name: string; heightLabel?: string }[] = [
+/** The antennas a station can pick; heightLabel when it takes a height, length when it takes a wire length. */
+export const ANTENNA_KINDS: { id: AntennaKind; name: string; heightLabel?: string; length?: boolean }[] = [
   { id: "dipole", name: "Horizontal dipole", heightLabel: "Dipole height" },
   { id: "inverted-v", name: "Inverted V", heightLabel: "Apex height" },
+  { id: "efhw", name: "End-fed half wave (sloping)", heightLabel: "High end height" },
+  { id: "long-wire", name: "Sloping long wire", heightLabel: "Far end height", length: true },
+  { id: "square-loop", name: "Square loop (horizontal)", heightLabel: "Loop height" },
+  { id: "nvis-loop", name: "NVIS loop (vehicle)" },
   { id: "whip", name: "Vertical whip" },
   { id: "isotropic", name: "Isotropic (0 dBi)" },
 ];
+
+/** A long wire's length when none is entered, meters (about 80 ft). */
+export const DEFAULT_LONG_WIRE_M = 25;
+/** How high a sloping wire's low end sits, meters: the EFHW's far end, the long wire's tuner end. */
+const LOW_END_M = 1.5;
 
 export interface Ground {
   /** Relative permittivity. */
@@ -117,6 +127,146 @@ function whipPower(elev: number, mhz: number, g: Ground): number {
   return abs2(mul(c(Math.cos(elev)), add(c(1), R.v)));
 }
 
+// ---- Any wire shape ----
+// A wire as short straight pieces, each with its share of a standing-wave current
+// (the usual sinusoidal current for a thin wire). The far field adds up the pieces,
+// direct and reflected; the gain divides by the same wire's power in free space.
+
+type Vec = [number, number, number];
+interface Piece {
+  /** Middle of the piece, meters. */
+  p: Vec;
+  /** Direction along the wire. */
+  u: Vec;
+  /** Current times length. */
+  w: number;
+}
+const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** A wire through the points given (meters), cut into pieces, with current(s, length) along it (s from the first point). */
+function wire(points: Vec[], mhz: number, current: (s: number, length: number, k: number) => number, perWl = 24): Piece[] {
+  const k = (2 * Math.PI * mhz) / 299.792458;
+  const legs = points.slice(1).map((b, i) => {
+    const a = points[i];
+    const d: Vec = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    return { a, d, len: Math.hypot(...d) };
+  });
+  const total = legs.reduce((t, l) => t + l.len, 0);
+  const pieces: Piece[] = [];
+  let s0 = 0;
+  for (const { a, d, len } of legs) {
+    const n = Math.max(4, Math.ceil((len * mhz * perWl) / 299.792458));
+    const u: Vec = [d[0] / len, d[1] / len, d[2] / len];
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      pieces.push({ p: [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t], u, w: current(s0 + len * t, total, k) * (len / n) });
+    }
+    s0 += len;
+  }
+  return pieces;
+}
+
+/** The field toward unit vector r from the pieces (each mirrored when image is set), split into horizontal and vertical-plane parts. */
+function field(pieces: Piece[], r: Vec, hv: Vec, vv: Vec, k: number, image: boolean): { h: Complex; v: Complex } {
+  let h = c(0);
+  let v = c(0);
+  for (const pc of pieces) {
+    const p: Vec = image ? [pc.p[0], pc.p[1], -pc.p[2]] : pc.p;
+    // The image's current runs mirrored: horizontal parts reverse, vertical parts don't.
+    const u: Vec = image ? [-pc.u[0], -pc.u[1], pc.u[2]] : pc.u;
+    const e = expj(k * dot(r, p));
+    h = add(h, mul(e, c(pc.w * dot(u, hv))));
+    v = add(v, mul(e, c(pc.w * dot(u, vv))));
+  }
+  return { h, v };
+}
+
+/** Directions toward (elevation, azimuth), with the horizontal and vertical-plane field directions. */
+const frame = (elev: number, az: number): [Vec, Vec, Vec] => [
+  [Math.cos(elev) * Math.cos(az), Math.cos(elev) * Math.sin(az), Math.sin(elev)],
+  [-Math.sin(az), Math.cos(az), 0],
+  [-Math.sin(elev) * Math.cos(az), -Math.sin(elev) * Math.sin(az), Math.cos(elev)],
+];
+
+/** Power toward (elevation, azimuth) over the ground, direct plus reflected. */
+function wirePower(pieces: Piece[], elev: number, az: number, mhz: number, g: Ground): number {
+  const k = (2 * Math.PI * mhz) / 299.792458;
+  const [r, hv, vv] = frame(elev, az);
+  const R = reflection(elev, mhz, g);
+  const d = field(pieces, r, hv, vv, k, false);
+  const m = field(pieces, r, hv, vv, k, true);
+  // The mirror image as over perfect ground, scaled by how much real ground reflects:
+  // −Rh for the horizontal part (−1 over perfect ground), Rv for the vertical part (+1).
+  const th = sub(d.h, mul(R.h, m.h));
+  const tv = add(d.v, mul(R.v, m.v));
+  return abs2(th) + abs2(tv);
+}
+
+/** The pieces' total power in free space, over the whole sphere. */
+function freeSpacePower(pieces: Piece[], mhz: number): number {
+  const k = (2 * Math.PI * mhz) / 299.792458;
+  const nE = 36;
+  const nA = 72;
+  let total = 0;
+  for (let i = 0; i < nE; i++) {
+    const elev = -Math.PI / 2 + ((i + 0.5) / nE) * Math.PI;
+    const band = Math.cos(elev) * (Math.PI / nE) * ((2 * Math.PI) / nA);
+    for (let j = 0; j < nA; j++) {
+      const [r, hv, vv] = frame(elev, ((j + 0.5) / nA) * 2 * Math.PI);
+      const f = field(pieces, r, hv, vv, k, false);
+      total += (abs2(f.h) + abs2(f.v)) * band;
+    }
+  }
+  return total;
+}
+
+/**
+ * The wire antennas as pieces, at a frequency, broadside to the path (the path runs along y;
+ * wires run along x). Like the dipole, a resonant antenna is taken as cut for the frequency in
+ * use; the long wire keeps its length and a tuner matches it.
+ */
+function wireAntenna(kind: AntennaKind, mhz: number, heightM: number, lengthM: number): Piece[] {
+  const wl = 299.792458 / mhz;
+  // A sloping wire from (0, 0, z0) for length len, rising or falling to z1.
+  const slope = (z0: number, z1: number, len: number): Vec[] => {
+    const rise = Math.max(-len, Math.min(len, z1 - z0));
+    return [[0, 0, z0], [Math.sqrt(len * len - rise * rise), 0, z0 + rise]];
+  };
+  if (kind === "efhw") {
+    // Half a wavelength from the high end down toward the low end; current zero at both ends.
+    const len = wl / 2;
+    return wire(slope(heightM, Math.min(heightM, LOW_END_M), len), mhz, (s, L) => Math.sin((Math.PI * s) / L));
+  }
+  if (kind === "long-wire") {
+    // Fed at the tuner near the ground, rising to the far end; current zero at the far end.
+    return wire(slope(Math.min(heightM, LOW_END_M), heightM, lengthM), mhz, (s, L, k) => Math.sin(k * (L - s)));
+  }
+  // Square loop: a wavelength around, flat at the height, fed in the middle of the side across the path.
+  const a = wl / 4;
+  const h = heightM;
+  const pts: Vec[] = [[0, -a / 2, h], [a / 2, -a / 2, h], [a / 2, a / 2, h], [-a / 2, a / 2, h], [-a / 2, -a / 2, h], [0, -a / 2, h]];
+  return wire(pts, mhz, (s, _L, k) => Math.cos(k * s));
+}
+
+/**
+ * The vehicle NVIS loop: a small tuned loop about 1.5 m across on a vehicle. Small loops are
+ * lossy, so this follows a published installed gain for this class of antenna (−24 dBi at 2 MHz,
+ * −15 at 3.5, −8 at 10, −3 at 30; the low end of what's quoted), with a near-hemispherical
+ * pattern that falls off toward the horizon.
+ */
+const NVIS_LOOP_GAIN: [number, number][] = [[2, -24], [3.5, -15], [10, -8], [30, -3]];
+export function nvisLoopPeakDbi(mhz: number): number {
+  const pts = NVIS_LOOP_GAIN;
+  const f = Math.max(pts[0][0], Math.min(pts[pts.length - 1][0], mhz));
+  let i = 0;
+  while (i < pts.length - 2 && f > pts[i + 1][0]) i++;
+  const [f0, g0] = pts[i];
+  const [f1, g1] = pts[i + 1];
+  const t = Math.log(f / f0) / Math.log(f1 / f0);
+  return g0 + t * (g1 - g0);
+}
+const nvisLoopDbi = (elevDeg: number, mhz: number) => nvisLoopPeakDbi(mhz) - 10 * (1 - Math.sin((Math.max(0, elevDeg) * Math.PI) / 180)) ** 3;
+
 /** A free-space half-wave dipole's total power, for gain relative to isotropic. */
 const DIPOLE_POWER = (() => {
   let total = 0;
@@ -131,12 +281,17 @@ const DIPOLE_POWER = (() => {
 const SHORT_POWER = (8 * Math.PI) / 3;
 
 /** Gain toward an elevation (degrees) on the path, dBi. Wires are broadside to the path. */
-export function gainDbi(kind: AntennaKind, elevDeg: number, mhz: number, heightM: number, g: Ground): number {
+export function gainDbi(kind: AntennaKind, elevDeg: number, mhz: number, heightM: number, g: Ground, lengthM = DEFAULT_LONG_WIRE_M): number {
   if (kind === "isotropic") return 0;
+  if (kind === "nvis-loop") return nvisLoopDbi(elevDeg, mhz);
   const elev = (Math.max(0.01, elevDeg) * Math.PI) / 180;
   let u: number;
   let total: number;
-  if (kind === "whip") {
+  if (kind === "efhw" || kind === "long-wire" || kind === "square-loop") {
+    const pieces = wireAntenna(kind, mhz, heightM, lengthM);
+    u = wirePower(pieces, elev, Math.PI / 2, mhz, g);
+    total = freeSpacePower(pieces, mhz);
+  } else if (kind === "whip") {
     u = whipPower(elev, mhz, g);
     total = SHORT_POWER;
   } else {
@@ -148,13 +303,27 @@ export function gainDbi(kind: AntennaKind, elevDeg: number, mhz: number, heightM
   return gain > 1e-10 ? 10 * Math.log10(gain) : -99.99;
 }
 
+/** Gain at every elevation from 0° to 90°, dBi, at one frequency. */
+export function gainsAt(kind: AntennaKind, mhz: number, heightM: number, g: Ground, lengthM = DEFAULT_LONG_WIRE_M): number[] {
+  if (kind === "efhw" || kind === "long-wire" || kind === "square-loop") {
+    const pieces = wireAntenna(kind, mhz, heightM, lengthM);
+    const total = freeSpacePower(pieces, mhz);
+    return Array.from({ length: 91 }, (_, e) => {
+      const gain = (4 * Math.PI * wirePower(pieces, (Math.max(0.01, e) * Math.PI) / 180, Math.PI / 2, mhz, g)) / total;
+      return gain > 1e-10 ? 10 * Math.log10(gain) : -99.99;
+    });
+  }
+  return Array.from({ length: 91 }, (_, e) => gainDbi(kind, e, mhz, heightM, g, lengthM));
+}
+
 const fmt = (x: number) => Math.max(-99.99, x).toFixed(2).padStart(7);
 
 /** A VOACAP Type 14 file for an antenna: 1 to 30 MHz, gain at 0° to 90° elevation. */
-export function type14(kind: AntennaKind, heightM: number, g: Ground, name: string): string {
+export function type14(kind: AntennaKind, heightM: number, g: Ground, name: string, lengthM = DEFAULT_LONG_WIRE_M): string {
   const lines = [name.slice(0, 40), " 3     3 parameters", "  0.00  [ 1] Max Gain dBi..:", "  14    [ 2] Antenna Type..: 30 x (efficiency + 91 gain values) follow", "  1.0   [ 3] Frequency"];
   for (let f = 1; f <= 30; f++) {
-    const gains = Array.from({ length: 91 }, (_, e) => gainDbi(kind, e, f, heightM, g));
+    // The wire models work out the free-space total once per frequency.
+    const gains = gainsAt(kind, f, heightM, g, lengthM);
     lines.push(`${String(f).padStart(3)}   0.00 ${gains.slice(0, 10).map(fmt).join(" ")}`);
     for (let j = 10; j < 90; j += 10) lines.push(`             ${gains.slice(j, j + 10).map(fmt).join(" ")}`);
     lines.push(`             ${fmt(gains[90])}`);

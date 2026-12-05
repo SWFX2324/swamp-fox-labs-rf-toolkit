@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MAP_FILE_BYTES, MAP_VALUES, packIonos, unpackIonos } from "./ionosPack";
 import { parseReport } from "./hfEngine";
 import { HF_MODES, buildInput, hfQuality, readMidpoint, readResult, snrDb } from "./hfPlan";
-import { GROUNDS, gainDbi, type14 } from "./antennaPattern";
+import { GROUNDS, gainDbi, gainsAt, nvisLoopPeakDbi, type14 } from "./antennaPattern";
 
 describe("HF engine support", () => {
   it("packs an ionosphere map losslessly", () => {
@@ -72,7 +72,7 @@ describe("HF Planner input and results", () => {
     expect(r.hours[0].cells.map((c) => c.freqMHz)).toEqual([3.5, 5.3]);
     expect(r.hours[0].opMuf).toBeCloseTo(8.87);
     expect(r.hours[1].cells[0].bcr).toBe(40);
-    expect([hfQuality(95), hfQuality(60), hfQuality(10)]).toEqual(["good", "marginal", "poor"]);
+    expect([hfQuality(95), hfQuality(80), hfQuality(60), hfQuality(10), hfQuality(Number.NaN)]).toEqual(["excellent", "good", "marginal", "none", "error"]);
   });
 });
 
@@ -115,3 +115,37 @@ describe("HF antenna patterns", () => {
   });
 });
 
+
+describe("More HF antennas", () => {
+  const g = GROUNDS[2].ground;
+
+  it("the wire model agrees with the dipole for a flat half wave", () => {
+    // An end-fed half wave no higher than its low end lies flat: a half-wave wire, like the dipole.
+    const efhw = gainsAt("efhw", 7, 1.5, g);
+    const dipole = gainsAt("dipole", 7, 1.5, g);
+    for (const e of [10, 30, 60, 90]) expect(Math.abs(efhw[e] - dipole[e])).toBeLessThan(0.1);
+  });
+
+  it("a horizontal full-wave loop beats a dipole overhead by about a dB", () => {
+    const d = gainsAt("square-loop", 7, 10, g)[90] - gainsAt("dipole", 7, 10, g)[90];
+    expect(d).toBeGreaterThan(0.5);
+    expect(d).toBeLessThan(1.5);
+  });
+
+  it("the vehicle NVIS loop follows the published gains", () => {
+    expect(nvisLoopPeakDbi(2)).toBeCloseTo(-24);
+    expect(nvisLoopPeakDbi(3.5)).toBeCloseTo(-15);
+    expect(nvisLoopPeakDbi(10)).toBeCloseTo(-8);
+    expect(nvisLoopPeakDbi(30)).toBeCloseTo(-3);
+    expect(gainDbi("nvis-loop", 90, 10, 2, g)).toBeCloseTo(-8);
+    expect(gainDbi("nvis-loop", 0, 10, 2, g)).toBeCloseTo(-18);
+  });
+
+  it("writes Type 14 files for the new antennas", () => {
+    for (const kind of ["efhw", "long-wire", "square-loop", "nvis-loop"] as const) {
+      const file = type14(kind, 8, g, kind);
+      expect(file.split("\n").length).toBeGreaterThan(30 * 10);
+      expect(file).not.toContain("NaN");
+    }
+  });
+});

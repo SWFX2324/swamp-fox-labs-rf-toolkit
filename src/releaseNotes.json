@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "2026.12.4.5",
+      "date": "2026-12-04",
+      "notes": {
+        "feature": [
+          "HF Planner: ALE planning. Enter your scan list to see how it holds up hour by hour and what to add, and get the best frequencies to request, with backups.",
+          "HF Planner: ratings in five shades: Excellent (90%+ of days), Good (75–90%), Marginal (50–75%), No link (under 50%) and Error (no prediction).",
+          "HF Planner: a Sky wave / Ground wave switch. Opens on Sky wave.",
+          "HF Planner: new antennas: end-fed half wave (sloping), sloping long wire, horizontal square loop and vehicle NVIS loop.",
+          "HF Planner: station panes take the station's name; clearer best frequency by hour; Critical Frequency in place of foF2."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.4.4",
       "date": "2026-12-04",
       "notes": {
