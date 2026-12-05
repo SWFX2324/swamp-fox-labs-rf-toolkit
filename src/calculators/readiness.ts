@@ -4,7 +4,7 @@
 // check page and the top-bar flag.
 
 import releaseNotes from "../releaseNotes.json";
-import { IMAGERY_CACHE, LAND_COVER_CACHE, SENTINEL_URL, TERRAIN_CACHE, USGS_URL } from "../lib/offlineArea";
+import { IMAGERY_CACHE, LAND_COVER_CACHE, type OfflineTile, SENTINEL_URL, TERRAIN_CACHE, USGS_URL } from "../lib/offlineArea";
 import { landCoverUrl } from "../lib/landCover";
 import { createPathStore } from "../lib/pathStore";
 import {
@@ -46,6 +46,10 @@ export interface ReadyReport {
   notes: number;
   /** True when the browser could protect saved maps but hasn't yet. */
   canPersist: boolean;
+  /** The tiles the plans still need, for Save everything. */
+  missing: OfflineTile[];
+  /** The HF Planner's month, when its data isn't saved. */
+  hfMissing?: number;
 }
 
 /** localStorage, or a stand-in that holds nothing when storage is blocked. */
@@ -75,10 +79,33 @@ function cacheLookup(name: string): (url: string) => Promise<boolean> {
   };
 }
 
-/** How many of these tiles are missing. */
-async function missing(tiles: TileId[], has: (url: string) => Promise<boolean>, url: (t: TileId) => string): Promise<number> {
+/** How many of these tiles are missing; adds each missing one to collect, for cache, when given. */
+async function missing(tiles: TileId[], has: (url: string) => Promise<boolean>, url: (t: TileId) => string, collect?: { cache: string; into: OfflineTile[] }): Promise<number> {
   const found = await Promise.all(tiles.map((t) => has(url(t))));
-  return found.filter((f) => !f).length;
+  let gone = 0;
+  found.forEach((f, i) => {
+    if (f) return;
+    gone++;
+    collect?.into.push({ url: url(tiles[i]!), cache: collect.cache });
+  });
+  return gone;
+}
+
+/** Sentinel imagery around a point: the tile it's in and its neighbors, at each zoom a save keeps near it. */
+function imageryAround(p: LatLon): OfflineTile[] {
+  const out: OfflineTile[] = [];
+  for (const z of [10, 11, 12, 13, 14]) {
+    const [t] = tilesForPoints([p], z);
+    const n = 2 ** z;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const y = t.y + dy;
+        if (y < 0 || y >= n) continue;
+        const x = (((t.x + dx) % n) + n) % n;
+        out.push({ url: SENTINEL_URL.replace("{z}", String(z)).replace("{y}", String(y)).replace("{x}", String(x)), cache: IMAGERY_CACHE });
+      }
+  }
+  return out;
 }
 
 /** "1 path" or "3 paths". */
@@ -103,6 +130,9 @@ export async function checkReadiness(): Promise<ReadyReport> {
   const imagery = cacheLookup(IMAGERY_CACHE);
   const paths = createPathStore(storage);
   const rows: ReadyRow[] = [];
+  const need: OfflineTile[] = [];
+  const terrainNeed = { cache: TERRAIN_CACHE, into: need };
+  const landNeed = { cache: LAND_COVER_CACHE, into: need };
 
   // The app itself: served by its offline worker, and whether an update waits.
   const sw = typeof navigator !== "undefined" ? navigator.serviceWorker : undefined;
@@ -141,14 +171,14 @@ export async function checkReadiness(): Promise<ReadyReport> {
     let done = "";
     if (plan.area) {
       const tiles = coverageTerrainTiles(plan.area.sites, plan.area.radiusM);
-      const gone = await missing(tiles, terrain, tileUrl);
+      const gone = await missing(tiles, terrain, tileUrl, terrainNeed);
       if (gone) problems.push(`Terrain missing: ${gone} of ${count(tiles.length, "tile")}.`);
       else done = `Terrain saved for ${plan.area.sites.length > 1 ? `all ${plan.area.sites.length} sites` : "the area"}.`;
     } else {
       let short = 0;
       for (const p of plan.paths) {
         if (paths.lookup(p.a, p.b)) continue;
-        if (await missing(pathTerrainTiles(p.a, p.b), terrain, tileUrl)) short++;
+        if (await missing(pathTerrainTiles(p.a, p.b), terrain, tileUrl, terrainNeed)) short++;
       }
       const n = plan.paths.length;
       if (short) problems.push(n === 1 ? "Terrain missing for the path." : `Terrain missing for ${short} of ${n} paths.`);
@@ -156,7 +186,7 @@ export async function checkReadiness(): Promise<ReadyReport> {
     }
     if (plan.auto) {
       const tiles = plan.area ? landCoverAreaTiles(plan.area.sites, plan.area.radiusM) : landCoverPointTiles(plan.points);
-      const gone = await missing(tiles, landCover, landCoverUrl);
+      const gone = await missing(tiles, landCover, landCoverUrl, landNeed);
       if (gone) problems.push("Land cover for Auto environment missing.");
     }
     return problems.length
@@ -201,7 +231,10 @@ export async function checkReadiness(): Promise<ReadyReport> {
           break;
         }
       }
-      if (!seen) bare++;
+      if (!seen) {
+        bare++;
+        need.push(...imageryAround(p));
+      }
     }
     rows.push(
       bare
@@ -212,5 +245,8 @@ export async function checkReadiness(): Promise<ReadyReport> {
 
   const problems = rows.filter((r) => r.status === "warn" && r.blocking).length;
   const notes = rows.filter((r) => r.status === "warn" && !r.blocking).length;
-  return { rows, problems, notes, canPersist: !persisted && !!navigator.storage?.persist };
+  // Each tile once.
+  const missingTiles = [...new Map(need.map((t) => [t.url, t])).values()];
+  const hfMissing = rows.some((r) => r.id === "hf" && r.status === "warn") ? hfMonth : undefined;
+  return { rows, problems, notes, canPersist: !persisted && !!navigator.storage?.persist, missing: missingTiles, hfMissing };
 }

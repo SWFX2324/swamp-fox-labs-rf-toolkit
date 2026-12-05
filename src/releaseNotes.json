@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "2026.12.5.2",
+      "date": "2026-12-05",
+      "notes": {
+        "feature": [
+          "App Health: Save everything downloads all the terrain, land cover, satellite map and HF data your plans still need in one tap.",
+          "App Health: clock check. Shows how far the device clock is from real time, with UTC and local time.",
+          "App Health: self-test of the HF engine, saved terrain, the 3D view and GPS on this device.",
+          "App Health: back up your plans, sites, radios and settings to a file, and restore them."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.5.1",
       "date": "2026-12-05",
       "notes": {

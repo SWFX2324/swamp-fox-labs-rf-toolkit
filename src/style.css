@@ -1899,6 +1899,10 @@ main:has(.map-first) { max-width: none; }
 .ready-go { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .ready-go .rf-icon { width: 14px; height: 14px; }
 .ready-how { margin: 10px 0 0; font-size: 13px; color: var(--text-2); }
+.ready-clock .ready-row:first-child { border-top: 1px solid var(--border); }
+.ready-time { margin: 2px 0 0 36px; font-size: 13px; color: var(--text-2); white-space: nowrap; }
+.ready-hf { margin: 0 0 10px; font-size: 14px; }
+.ready-list + .ready-actions { margin-top: 10px; }
 @media (max-width: 480px) {
   .ready-row { grid-template-columns: 26px minmax(0, 1fr); }
   .ready-go { grid-column: 2; justify-self: start; }

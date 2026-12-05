@@ -22,7 +22,7 @@ async function saveTile(tile: OfflineTile, signal: AbortSignal): Promise<boolean
 }
 
 /** Save tiles a few at a time. Returns how many failed. */
-async function saveTiles(tiles: OfflineTile[], signal: AbortSignal, onProgress: (done: number) => void): Promise<number> {
+export async function saveTiles(tiles: OfflineTile[], signal: AbortSignal, onProgress: (done: number) => void): Promise<number> {
   const queue = [...tiles];
   let done = 0;
   let failed = 0;
