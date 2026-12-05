@@ -40,3 +40,16 @@ tools/hf/build.sh web           # the app's build
 
 Both checks must report every case as a match, number for number, before a
 new build or new data is committed.
+
+## Ground wave (NTIA LFMF)
+
+Ground wave comes from NTIA's LFMF model (https://github.com/NTIA/LFMF, US
+government work, public domain in the US), compiled with `lfmf_api.cpp` as a
+plain C entry point.
+
+```sh
+cd vendor-hf && git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/NTIA/LFMF.git lfmf && cd ..
+tools/hf/build-lfmf.sh node && node tools/hf/check-lfmf.mjs   # NTIA's 94 test cases
+tools/hf/build-lfmf.sh web
+```
+

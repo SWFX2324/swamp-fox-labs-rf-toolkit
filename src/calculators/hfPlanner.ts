@@ -1,12 +1,14 @@
-// HF Planner: an HF link between two stations on the map, worked out by the
-// ITU's own prediction software (ITU-R P.533 with P.372 noise, compiled to
-// WebAssembly; lib/hf/). Laid out like the Link Analysis: stations and radio on
-// the left, the path on the map, the results on the right.
+// HF Planner: an HF link between two stations on the map, laid out like the
+// Link Analysis: stations and radio on the left, the path on the map, the
+// results on the right.
 //
-// Like the Link Analysis, the link is worked out both ways (each station's
-// power, antenna and noise) and the weaker way rates it. The answer is a
-// reliability: the share of days in the month the link meets the
-// signal-to-noise ratio its mode needs, hour by hour and frequency by frequency.
+// Skywave comes from the ITU's own prediction software (ITU-R P.533 with P.372
+// noise, compiled to WebAssembly; lib/hf/), with each station's antenna as a
+// gain pattern over real ground (lib/hf/antennaPattern.ts). Ground wave comes
+// from NTIA's LFMF model (lib/hf/groundWave.ts), against the same noise. Like
+// the Link Analysis, the link is worked out both ways and the weaker way rates
+// it. The answer is a reliability: the share of days in the month the link
+// meets the signal-to-noise ratio its mode needs, hour by hour, by frequency.
 
 import * as L from "leaflet";
 import type { Calculator } from ".";
@@ -20,20 +22,26 @@ import { escapeHtml } from "../lib/html";
 import { formatCoordinates, parseCoordinates } from "../lib/coords";
 import { type LatLon, distanceBetweenM, samplePath } from "../lib/geo";
 import { loadPlan } from "../lib/plan";
-import { fromMeters } from "../lib/units";
+import { fromMeters, toMeters } from "../lib/units";
 import { rfIcon } from "../ui/rfIcons";
 import { parseReport, runInput } from "../lib/hf/hfEngine";
-import { DEFAULT_SSN, HF_MODES, type HfCell, type HfResult, NOISE_ENVIRONMENTS, type NoiseEnvironment, buildInput, hfQuality, readResult } from "../lib/hf/hfPlan";
+import { ANTENNA_KINDS, type AntennaKind, GROUNDS, type14 } from "../lib/hf/antennaPattern";
+import { groundWaveLoss } from "../lib/hf/groundWave";
+import { DEFAULT_SSN, HF_MODES, type HfCell, type HfResult, NOISE_ENVIRONMENTS, type NoiseEnvironment, buildDumpInput, buildInput, hfQuality, readMidpoint, readResult, snrDb } from "../lib/hf/hfPlan";
 
 const KEY = "rf-toolkit:hf";
 const PANES_KEY = "rf-toolkit:hf-panes";
 const SIDES_KEY = "rf-toolkit:hf-sides";
 const MAX_FREQS = 12;
-/** Frequencies to scan when none are entered: the bands an HF net usually works in. */
+/** Frequencies to show when none are entered: the bands an HF net usually works in. */
 const SCAN = [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16];
+/** Every MHz across HF, for finding the LUF. */
+const LUF_SCAN = Array.from({ length: 29 }, (_, i) => i + 2);
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /** Ionosphere and noise data per month, as fetched: shown so the first download isn't a surprise. */
 const MONTH_MB = 6.5;
+/** A wire antenna's height when none is entered, meters (about 25 ft): typical for a field NVIS dipole. */
+const DEFAULT_WIRE_M = 7.6;
 
 type Side = "a" | "b";
 
@@ -48,14 +56,17 @@ const FIELDS: Record<string, string> = {
   bName: "",
   aPower: "",
   bPower: "",
-  aGain: "",
-  bGain: "",
+  aAnt: "dipole",
+  bAnt: "dipole",
+  aHeight: "",
+  bHeight: "",
   aNoise: "RURAL",
   bNoise: "RURAL",
   mode: "ssb",
   freqs: "",
   month: String(new Date().getMonth() + 1),
   ssn: "",
+  ground: "average",
 };
 
 const okPoint = (p: unknown): p is LatLon => {
@@ -78,10 +89,10 @@ function load(): State {
   const a = okPoint(raw.a) ? raw.a : parseCoordinates(old("a"));
   const b = okPoint(raw.b) ? raw.b : parseCoordinates(old("b"));
   if (old("power")) fields.aPower = fields.bPower = old("power").slice(0, 12);
-  if (old("gainA")) fields.aGain = old("gainA").slice(0, 12);
-  if (old("gainB")) fields.bGain = old("gainB").slice(0, 12);
   if (old("noise")) fields.aNoise = fields.bNoise = old("noise");
   for (const k of ["mode", "freqs", "month", "ssn"]) if (old(k)) fields[k] = old(k).slice(0, 80);
+  if (!ANTENNA_KINDS.some((k) => k.id === fields.aAnt)) fields.aAnt = "dipole";
+  if (!ANTENNA_KINDS.some((k) => k.id === fields.bAnt)) fields.bAnt = "dipole";
   return { a: a ? { lat: a.lat, lon: a.lon } : undefined, b: b ? { lat: b.lat, lon: b.lon } : undefined, fields };
 }
 
@@ -90,20 +101,37 @@ const num = (v: string) => {
   return Number.isFinite(x) ? x : undefined;
 };
 const mhz = (f: number) => (Number.isInteger(f) ? String(f) : f.toFixed(f >= 10 ? 1 : 2).replace(/0$/, ""));
+const mhz1 = (f: number) => (Number.isFinite(f) ? f.toFixed(1) : "–");
 const hh = (n: number) => `${String(n).padStart(2, "0")}:00`;
 const QUALITY = { good: "Good", marginal: "Marginal", poor: "Poor" } as const;
+/** A cell's reliability in words: ground wave is rated by class (90%+ or 50%+), sky wave to the percent. */
+const pct = (c: { bcr: number; carrier: "sky" | "ground" }) => (c.carrier === "ground" ? `${Math.round(c.bcr)}%+` : `${Math.round(c.bcr)}%`);
 
-/** One hour of the two-way result: each frequency rated by the weaker way. */
+type Carrier = "sky" | "ground";
+
+/** One frequency in one hour, both ways together: rated by the weaker way, carried by sky or ground wave. */
+interface Cell extends HfCell {
+  ab: number;
+  ba: number;
+  carrier: Carrier;
+  /** Ground wave alone: its reliability class as a percent (90 good, 50 marginal, 0 poor), both ways. */
+  ground: number;
+}
+
+/** One hour of the two-way result, with the path's frequencies. */
 interface Hour {
   local: number;
-  opMuf: number;
-  cells: (HfCell & { ab: number; ba: number })[];
+  muf: number;
+  fot: number;
+  luf: number;
+  foF2: number;
+  cells: Cell[];
 }
 
 const numField = (name: string, label: string, unit: string, attrs = "") =>
   `<label>${label}<span class="input-unit"><input name="${name}" type="number" inputmode="decimal" step="any" ${attrs} /><span class="unit">${unit}</span></span></label>`;
 
-const stationPane = (s: Side) => {
+const stationPane = (s: Side, hu: string) => {
   const up = s.toUpperCase();
   return pane(s, s === "a" ? "tx" : "rx", `Station ${up}`, `
     <div class="fields">
@@ -111,27 +139,29 @@ const stationPane = (s: Side) => {
       <label class="wide">Location<span class="input-unit"><input data-loc="${s}" type="text" autocomplete="off" spellcheck="false" placeholder="Tap the map, or 35.60, -82.55" />${locateButton(`data-locate="${s}"`)}</span></label>
       <label class="wide" data-plan-wrap="${s}" hidden>From the Net Planner<select data-site="${s}"></select></label>
       ${numField(`${s}Power`, "Power", "W", 'min="0" placeholder="20"')}
-      ${numField(`${s}Gain`, "Antenna gain", "dBi", 'placeholder="0"')}
+      <label>Antenna<select name="${s}Ant">${ANTENNA_KINDS.map((k) => `<option value="${k.id}">${k.name}</option>`).join("")}</select></label>
+      <span data-height-wrap="${s}">${numField(`${s}Height`, "Height", hu, `min="0" placeholder="${Math.round(fromMeters(DEFAULT_WIRE_M, hu as "ft" | "m"))}"`)}</span>
       <label class="wide">Noise here<select name="${s}Noise">${NOISE_ENVIRONMENTS.map((n) => `<option value="${n.id}">${n.name}</option>`).join("")}</select></label>
     </div>
     <div class="cotm-tools"><button type="button" class="secondary" data-place="${s}">${rfIcon("pin")}<span>Place on map</span></button></div>`);
 };
 
-const template = `
+const template = (hu: string) => `
   <div class="lb-shell floating">
   ${sideToggles("HF prediction")}
   <div class="lb-left">
-    ${stationPane("a")}
-    ${stationPane("b")}
+    ${stationPane("a", hu)}
+    ${stationPane("b", hu)}
     ${pane("radio", "radio", "Radio", `
       <div class="fields">
-        <label class="wide">Mode<select name="mode">${HF_MODES.map((m) => `<option value="${m.id}">${m.name}</option>`).join("")}</select></label>
+        <label class="wide">Mode<select name="mode">${HF_MODES.map((m) => `<option value="${m.id}">${m.name} (${m.snrDb} dB)</option>`).join("")}</select></label>
         <label class="wide">Frequencies<span class="input-unit"><input name="freqs" type="text" inputmode="decimal" autocomplete="off" placeholder="Blank to scan 2–16 MHz" /><span class="unit">MHz</span></span></label>
       </div>`)}
     ${pane("conditions", "weather", "Conditions", `
       <div class="fields">
         <label>Month<select name="month">${MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join("")}</select></label>
         <label>Sunspot number (R12)<input name="ssn" type="number" inputmode="numeric" min="1" max="311" step="1" placeholder="${DEFAULT_SSN}" /></label>
+        <label class="wide">Ground<select name="ground">${GROUNDS.map((g) => `<option value="${g.id}">${g.name}</option>`).join("")}</select></label>
       </div>`)}
   </div>
 
@@ -157,15 +187,15 @@ export const hfPlannerCalculator: Calculator = {
   title: "HF Planner",
   shortTitle: "HF",
   render() {
-    const form = document.createElement("form");
-    form.className = "calculator hf-page map-first";
-    form.innerHTML = template;
-    form.addEventListener("submit", (e) => e.preventDefault());
-    const out = (name: string) => form.querySelector<HTMLElement>(`[data-out="${name}"]`)!;
-    const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement;
     const settings = getSettings();
     const hu = settings.heightUnit === "m" ? "m" : "ft";
     const du = settings.distanceUnit === "km" ? "km" : "mi";
+    const form = document.createElement("form");
+    form.className = "calculator hf-page map-first";
+    form.innerHTML = template(hu);
+    form.addEventListener("submit", (e) => e.preventDefault());
+    const out = (name: string) => form.querySelector<HTMLElement>(`[data-out="${name}"]`)!;
+    const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement;
     const state = load();
     let map: L.Map | undefined;
     let layers: L.LayerGroup | undefined;
@@ -175,7 +205,7 @@ export const hfPlannerCalculator: Calculator = {
     let running = 0;
     const fetchedMonths = new Set<number>();
     // The last results, and the hour picked to show on the map.
-    let result: { hours: Hour[]; distanceKm: number; freqs: number[]; typed: boolean; month: number } | undefined;
+    let result: { hours: Hour[]; distanceKm: number; freqs: number[]; typed: boolean } | undefined;
     let hourIndex = Math.max(0, new Date().getHours());
 
     const save = () => {
@@ -195,6 +225,15 @@ export const hfPlannerCalculator: Calculator = {
 
     // ---- Fields ----
     for (const [k, v] of Object.entries(state.fields)) field(k).value = v;
+    const syncFields = () => {
+      for (const s of ["a", "b"] as const) {
+        const kind = state.fields[`${s}Ant`];
+        form.querySelector<HTMLElement>(`[data-height-wrap="${s}"]`)!.hidden = kind === "isotropic" || kind === "whip";
+        const label = ANTENNA_KINDS.find((k) => k.id === kind)?.heightLabel;
+        const lab = form.querySelector<HTMLElement>(`[data-height-wrap="${s}"] label`);
+        if (lab?.firstChild && label) lab.firstChild.textContent = label;
+      }
+    };
     const showLocations = () => {
       for (const s of ["a", "b"] as const) {
         const box = form.querySelector<HTMLInputElement>(`[data-loc="${s}"]`)!;
@@ -210,7 +249,7 @@ export const hfPlannerCalculator: Calculator = {
 
     // ---- Map ----
     const qualityColor = (q: string) => `rgb(${cssColor(q === "good" ? "--good" : q === "marginal" ? "--warning" : "--critical").join(",")})`;
-    const bestOf = (h: Hour) => h.cells.reduce<Hour["cells"][number] | undefined>((p, c) => (!p || c.bcr > p.bcr ? c : p), undefined);
+    const bestOf = (h: Hour) => h.cells.reduce<Cell | undefined>((p, c) => (!p || c.bcr > p.bcr ? c : p), undefined);
     const drawMap = () => {
       if (!map) return;
       layers?.remove();
@@ -230,7 +269,7 @@ export const hfPlannerCalculator: Calculator = {
           lineCap: "round",
         }).addTo(layers);
         const dist = fromMeters(distanceBetweenM(state.a, state.b), du);
-        line.bindTooltip(`${escapeHtml(nameOf("a"))} to ${escapeHtml(nameOf("b"))}<br>${dist < 10 ? dist.toFixed(1) : Math.round(dist)} ${du}${h && best ? `<br>${hh(h.local)}: ${mhz(best.freqMHz)} MHz, ${Math.round(best.bcr)}% of days` : ""}`, { sticky: true });
+        line.bindTooltip(`${escapeHtml(nameOf("a"))} to ${escapeHtml(nameOf("b"))}<br>${dist < 10 ? dist.toFixed(1) : Math.round(dist)} ${du}${h && best ? `<br>${hh(h.local)}: ${mhz(best.freqMHz)} MHz by ${best.carrier} wave, ${Math.round(best.bcr)}% of days` : ""}`, { sticky: true });
       }
       for (const s of ["a", "b"] as const) {
         const p = state[s];
@@ -282,20 +321,18 @@ export const hfPlannerCalculator: Calculator = {
     waitForPage();
 
     // ---- Prediction ----
-    /** Both ways together, in this device's local hours from midnight: each frequency rated by the weaker way. */
-    const combine = (ab: HfResult, ba: HfResult, month: number): Hour[] => {
-      const year = new Date().getFullYear();
-      return ab.hours
-        .map((h, i) => ({
-          local: new Date(Date.UTC(year, month - 1, 15, h.utcHour, 30)).getHours(),
-          opMuf: Math.min(h.opMuf, ba.hours[i].opMuf),
-          cells: h.cells.map((c, k) => {
-            const r = ba.hours[i].cells[k];
-            const weak = r && r.bcr < c.bcr ? r : c;
-            return { ...weak, freqMHz: c.freqMHz, ab: c.bcr, ba: r?.bcr ?? c.bcr };
-          }),
-        }))
-        .sort((x, y) => x.local - y.local);
+    /** A station's antenna: its kind, its height in meters, its gain pattern file and its ground-wave polarization and gain. */
+    const antennaOf = (s: Side, ground: (typeof GROUNDS)[number]) => {
+      const kind = state.fields[`${s}Ant`] as AntennaKind;
+      const typed = num(state.fields[`${s}Height`]);
+      const heightM = kind === "whip" ? 2 : kind === "isotropic" ? 2 : typed !== undefined && typed > 0 ? toMeters(typed, hu) : DEFAULT_WIRE_M;
+      const path = `/ant/${s}.14`;
+      const file = kind === "isotropic" ? undefined : type14(kind, heightM, ground.ground, `${kind} ${heightM.toFixed(1)} m`);
+      // Ground wave: LFMF's basic loss plus each end's gain along the ground. A vertical (or
+      // the isotropic stand-in) launches it vertically; a horizontal wire horizontally.
+      const vertical = kind === "whip" || kind === "isotropic";
+      const gwGainDbi = kind === "whip" ? 4.77 : kind === "isotropic" ? 0 : 2.15;
+      return { kind, heightM, path, file, vertical, gwGainDbi };
     };
 
     const predict = async () => {
@@ -314,25 +351,92 @@ export const hfPlannerCalculator: Calculator = {
       const typed = f.freqs.split(/[\s,;]+/).map(Number.parseFloat).filter((x) => Number.isFinite(x) && x > 0);
       const bad = typed.find((x) => x < 2 || x > 30);
       if (bad !== undefined) return status(`${bad} MHz is outside 2 to 30 MHz, the range the prediction covers.`);
-      const freqs = (typed.length ? [...new Set(typed)].sort((x, y) => x - y) : SCAN).slice(0, MAX_FREQS);
+      const shown = (typed.length ? [...new Set(typed)].sort((x, y) => x - y) : SCAN).slice(0, MAX_FREQS);
+      // The engine also runs every MHz, for the LUF.
+      const runFreqs = [...new Set([...shown, ...LUF_SCAN])].sort((x, y) => x - y);
       const mode = HF_MODES.find((m) => m.id === f.mode) ?? HF_MODES[0];
-      const way = (tx: Side, rx: Side, from: LatLon, to: LatLon) =>
-        buildInput({ tx: from, rx: to, year: new Date().getFullYear(), month, ssn, powerW: num(f[`${tx}Power`]) ?? 20, freqsMHz: freqs, mode, noise: f[`${rx}Noise`] as NoiseEnvironment, txGainDbi: num(f[`${tx}Gain`]) ?? 0, rxGainDbi: num(f[`${rx}Gain`]) ?? 0, reliabilityPct: 90 });
+      const ground = GROUNDS.find((g) => g.id === f.ground) ?? GROUNDS[2];
+      const ant = { a: antennaOf("a", ground), b: antennaOf("b", ground) };
+      const files: Record<string, string> = {};
+      for (const s of ["a", "b"] as const) if (ant[s].file) files[ant[s].path] = ant[s].file!;
+      const powerW = (s: Side) => num(f[`${s}Power`]) ?? 20;
+      const inputs = (tx: Side, rx: Side) => ({
+        tx: state[tx]!, rx: state[rx]!, year: new Date().getFullYear(), month, ssn, powerW: powerW(tx), freqsMHz: runFreqs, mode,
+        noise: f[`${rx}Noise`] as NoiseEnvironment, txGainDbi: 0, rxGainDbi: 0, reliabilityPct: 90,
+        txAntFile: ant[tx].file ? ant[tx].path : undefined, rxAntFile: ant[rx].file ? ant[rx].path : undefined,
+      });
       const id = ++running;
       status(fetchedMonths.has(month) ? "Working it out…" : `Loading ${MONTHS[month - 1]}'s ionosphere data (about ${MONTH_MB} MB, once; kept for offline use)…`);
       try {
-        const ab = readResult(parseReport((await runInput(way("a", "b", a, b), [month])).report), freqs);
+        const run = async (text: string) => (await runInput(text, [month], files)).report;
+        const ab = readResult(parseReport(await run(buildInput(inputs("a", "b")))), runFreqs);
         if (id !== running) return;
-        const ba = readResult(parseReport((await runInput(way("b", "a", b, a), [month])).report), freqs);
+        const ba = readResult(parseReport(await run(buildInput(inputs("b", "a")))), runFreqs);
+        if (id !== running) return;
+        const mid = readMidpoint(await run(buildDumpInput(inputs("a", "b"))));
+        if (id !== running) return;
+        // Ground wave: the same loss both ways; the polarization is the worse of the two ends'.
+        const km = ab.distanceKm;
+        const gwLoss = await Promise.all(runFreqs.map((mhzF) => groundWaveLoss({ hTxM: ant.a.heightM, hRxM: ant.b.heightM, mhz: mhzF, km, er: ground.ground.er, sigma: ground.ground.sigma, vertical: ant.a.vertical && ant.b.vertical })));
         if (id !== running) return;
         fetchedMonths.add(month);
-        result = { hours: combine(ab, ba, month), distanceKm: ab.distanceKm, freqs, typed: typed.length > 0, month };
+        const gw = { loss: gwLoss, gains: ant.a.gwGainDbi + ant.b.gwGainDbi, powerDbw: { a: 10 * Math.log10(powerW("a")), b: 10 * Math.log10(powerW("b")) } };
+        result = { hours: combine(ab, ba, mid, runFreqs, shown, gw, mode.snrDb, mode.bandwidthHz, month), distanceKm: km, freqs: shown, typed: typed.length > 0 };
         status("");
         renderResults();
       } catch (e) {
         if (id !== running) return;
         status(navigator.onLine ? `The prediction didn't run: ${(e as Error).message}` : `No connection, and ${MONTHS[month - 1]}'s data isn't saved yet.`);
       }
+    };
+
+    /**
+     * Both ways together, in this device's local hours from midnight. Each frequency is rated by
+     * the weaker way; in each way the better of skywave and ground wave carries it. Ground wave
+     * holds steady from day to day while the noise varies, so it counts as good when it clears
+     * the mode's SNR even on a noisy day (upper decile of the noise), marginal when it clears it
+     * on a median day.
+     */
+    const combine = (ab: HfResult, ba: HfResult, mid: { foF2: number }[], runFreqs: number[], shown: number[], gw: { loss: number[]; gains: number; powerDbw: { a: number; b: number } }, snrReq: number, bw: number, monthNum: number): Hour[] => {
+      const year = new Date().getFullYear();
+      const month = monthNum - 1;
+      const groundPct = (way: HfResult, txDbw: number, h: number, k: number) => {
+        const c = way.hours[h].cells[k];
+        const loss = gw.loss[k];
+        if (!c || !Number.isFinite(loss)) return 0;
+        const snr = snrDb(txDbw + gw.gains - loss, c.noiseDb, bw);
+        return snr - c.noiseUpperDb >= snrReq ? 90 : snr >= snrReq ? 50 : 0;
+      };
+      return ab.hours
+        .map((h, i) => {
+          const r = ba.hours[i];
+          // Every frequency, both ways, for the LUF.
+          const all = runFreqs.map((freq, k) => {
+            const x = h.cells[k];
+            const y = r.cells[k];
+            const gAB = groundPct(ab, gw.powerDbw.a, i, k);
+            const gBA = groundPct(ba, gw.powerDbw.b, i, k);
+            const ground = Math.min(gAB, gBA);
+            const skyAB = x?.bcr ?? 0;
+            const skyBA = y?.bcr ?? 0;
+            const abBest = Math.max(skyAB, gAB);
+            const baBest = Math.max(skyBA, gBA);
+            const weakSky = y && y.bcr < (x?.bcr ?? 0) ? y : x;
+            const bcr = Math.min(abBest, baBest);
+            const carrier: Carrier = ground >= Math.min(skyAB, skyBA) && ground > 0 ? "ground" : "sky";
+            return { ...(weakSky as HfCell), freqMHz: freq, bcr, ab: abBest, ba: baBest, carrier, ground };
+          });
+          const luf = all.find((c) => c.bcr >= 50 && c.carrier === "sky")?.freqMHz ?? Number.NaN;
+          return {
+            local: new Date(Date.UTC(year, month, 15, h.utcHour, 30)).getHours(),
+            muf: Math.min(h.opMuf, r.opMuf),
+            fot: Math.min(h.opMuf90, r.opMuf90),
+            luf,
+            foF2: mid[h.utcHour]?.foF2 ?? Number.NaN,
+            cells: shown.map((s) => all[runFreqs.indexOf(s)]),
+          };
+        })
+        .sort((x, y) => x.local - y.local);
     };
 
     // ---- Results ----
@@ -357,30 +461,44 @@ export const hfPlannerCalculator: Calculator = {
         <div class="hf-hour">
           <input type="range" data-out="slider" min="0" max="23" step="1" aria-label="Hour of the day" />
           <p class="hf-now" data-out="now"></p>
+          <div class="hf-freqs" data-out="hourFreqs"></div>
         </div>
         <h3 class="hf-sub">Best frequency by hour</h3>
         <div class="hf-best">${hours.map((h, i) => {
           const c = best[i];
           const q = c ? hfQuality(c.bcr) : "poor";
-          return `<button type="button" class="hf-b hf-${q}" data-i="${i}" aria-label="${hh(h.local)}: ${c ? `${mhz(c.freqMHz)} MHz, ${Math.round(c.bcr)}%` : "none"}"><i>${hh(h.local).slice(0, 2)}</i><b>${c ? mhz(c.freqMHz) : "–"}</b><span>${c ? Math.round(c.bcr) : 0}%</span></button>`;
+          return `<button type="button" class="hf-b hf-${q}${c?.carrier === "ground" ? " hf-gwb" : ""}" data-i="${i}" aria-label="${hh(h.local)}: ${c ? `${mhz(c.freqMHz)} MHz, ${Math.round(c.bcr)}%, ${c.carrier} wave` : "none"}"><i>${hh(h.local).slice(0, 2)}</i><b>${c ? mhz(c.freqMHz) : "–"}</b><span>${c ? pct(c) : "0%"}</span></button>`;
         }).join("")}</div>
         <h3 class="hf-sub">Reliability by frequency</h3>
         <div class="hf-times" aria-hidden="true"><span></span>${[0, 6, 12, 18].map((h) => `<i style="grid-column:${h + 2} / span 6">${hh(h).slice(0, 2)}</i>`).join("")}</div>
         ${freqs.map((f, fi) => `<div class="hf-row"><b class="mono">${mhz(f)}</b>${hours.map((h, i) => {
           const c = h.cells[fi];
-          return `<i class="hf-${c ? hfQuality(c.bcr) : "poor"}" data-i="${i}" data-f="${fi}"></i>`;
+          return `<i class="hf-${c ? hfQuality(c.bcr) : "poor"}${c?.carrier === "ground" ? " hf-gw" : ""}" data-i="${i}" data-f="${fi}"></i>`;
         }).join("")}</div>`).join("")}
         <p class="hf-readout" data-out="readout"></p>
-        <div class="hf-key"><span><i class="hf-good"></i>Good: 90% of days+</span><span><i class="hf-marginal"></i>Marginal: 50–90%</span><span><i class="hf-poor"></i>Poor</span><span>Device time (${tzText})</span></div>`;
+        <div class="hf-key"><span><i class="hf-good"></i>Good: 90% of days+</span><span><i class="hf-marginal"></i>Marginal: 50–90%</span><span><i class="hf-poor"></i>Poor</span><span><i class="hf-good hf-gw"></i>Ground wave</span><span>Device time (${tzText})</span></div>`;
       const W = Math.round(Math.max(280, (form.querySelector(".lb-right")?.clientWidth ?? 360) - 34));
       const antennaFreqs = [...new Set(best.filter((c) => c && c.bcr >= 50).map((c) => c!.freqMHz))].sort((p, q) => p - q);
+      const groundRows = freqs.map((f, fi) => {
+        const g = Math.min(...hours.map((h) => h.cells[fi]?.ground ?? 0));
+        const gMax = Math.max(...hours.map((h) => h.cells[fi]?.ground ?? 0));
+        const skyGood = hours.filter((h) => (h.cells[fi]?.carrier === "sky" ? h.cells[fi].bcr : 0) >= 90).length;
+        const skyOk = hours.filter((h) => (h.cells[fi]?.carrier === "sky" ? h.cells[fi].bcr : 0) >= 50).length;
+        const gText = g >= 90 ? "Good all day" : g >= 50 ? "Marginal or better all day" : gMax >= 50 ? "Some hours" : "No";
+        return `<tr><td class="mono">${mhz(f)} MHz</td><td>${gText}</td><td>${skyOk ? `${skyGood ? `${skyGood} h good, ` : ""}${skyOk} h usable` : "No"}</td></tr>`;
+      });
       out("more").innerHTML = `
         <section class="card">
-          <h2 class="ipn-h">Highest usable frequency</h2>
-          ${mufChart(hours, typed ? freqs : [], W)}
+          <h2 class="ipn-h">MUF, FOT, LUF and critical frequency</h2>
+          ${freqChart(hours, typed ? freqs : [], W)}
+          <div class="hf-key hf-lines"><span><i class="hf-k-muf"></i>MUF</span><span><i class="hf-k-fot"></i>FOT</span><span><i class="hf-k-luf"></i>LUF</span><span><i class="hf-k-fof2"></i>foF2 (midpoint)</span></div>
         </section>
         <section class="card">
-          <h2 class="ipn-h">Antenna: horizontal dipole</h2>
+          <h2 class="ipn-h">Ground wave and sky wave</h2>
+          <table class="ledger ipn-cables hf-gvs"><thead><tr><th>Frequency</th><th>Ground wave</th><th>Sky wave</th></tr></thead><tbody>${groundRows.join("")}</tbody></table>
+        </section>
+        <section class="card">
+          <h2 class="ipn-h">Dipole sizes</h2>
           <table class="ledger ipn-cables"><thead><tr><th>Frequency</th><th>Length</th><th>Height</th></tr></thead>
           <tbody>${antennaFreqs.map((f) => {
             const wl = 299.79 / f;
@@ -389,7 +507,7 @@ export const hfPlannerCalculator: Calculator = {
             return `<tr><td class="mono">${mhz(f)} MHz</td><td class="mono">${Math.round(fromMeters((wl / 2) * 0.95, hu))} ${hu}</td><td class="mono">${Math.round(fromMeters(wl * lo, hu))}–${Math.round(fromMeters(wl * hi, hu))} ${hu}</td></tr>`;
           }).join("") || '<tr><td colspan="3">No frequency reaches 50% in any hour.</td></tr>'}</tbody></table>
         </section>
-        <p class="note hf-credit">Predictions from ITU-R P.533-14 and P.372, run with the ITU's own software, both ways; the weaker way rates the link. Antennas count as isotropic plus the gains entered.</p>`;
+        <p class="note hf-credit">Sky wave from ITU-R P.533-14 and P.372, run with the ITU's own software, with each antenna's pattern over the ground chosen. Ground wave from NTIA's LFMF model. Both ways are worked out; the weaker way rates the link.</p>`;
       showHour(hourIndex);
     };
     const showHour = (i: number, fi?: number) => {
@@ -401,10 +519,12 @@ export const hfPlannerCalculator: Calculator = {
       for (const b of form.querySelectorAll<HTMLElement>(".hf-b")) b.toggleAttribute("aria-current", Number(b.dataset.i) === hourIndex);
       const top = bestOf(h);
       const now = form.querySelector<HTMLElement>('[data-out="now"]');
-      if (now) now.textContent = top ? `${hh(h.local)}: best ${mhz(top.freqMHz)} MHz, ${Math.round(top.bcr)}% of days` : `${hh(h.local)}`;
+      if (now) now.textContent = top ? `${hh(h.local)}: best ${mhz(top.freqMHz)} MHz by ${top.carrier} wave, ${pct(top)} of days` : hh(h.local);
+      const freqs = form.querySelector<HTMLElement>('[data-out="hourFreqs"]');
+      if (freqs) freqs.innerHTML = [["MUF", h.muf], ["FOT", h.fot], ["LUF", h.luf], ["foF2", h.foF2]].map(([k, v]) => `<span><i>${k}</i><b>${mhz1(v as number)}</b></span>`).join("");
       const c = fi === undefined ? top : h.cells[fi];
       const readout = form.querySelector<HTMLElement>('[data-out="readout"]');
-      if (readout && c) readout.textContent = `${hh(h.local)}, ${mhz(c.freqMHz)} MHz: ${Math.round(c.bcr)}% of days (${QUALITY[hfQuality(c.bcr)].toLowerCase()}) · A to B ${Math.round(c.ab)}%, B to A ${Math.round(c.ba)}% · median SNR ${Math.round(c.snr)} dB · MUF ${h.opMuf.toFixed(1)} MHz`;
+      if (readout && c) readout.textContent = `${hh(h.local)}, ${mhz(c.freqMHz)} MHz: ${pct(c)} of days by ${c.carrier} wave (${QUALITY[hfQuality(c.bcr)].toLowerCase()}) · A to B ${Math.round(c.ab)}%, B to A ${Math.round(c.ba)}% · sky median SNR ${Math.round(c.snr)} dB`;
       drawMap();
     };
     const right = form.querySelector<HTMLElement>(".lb-right")!;
@@ -423,6 +543,7 @@ export const hfPlannerCalculator: Calculator = {
     const changed = () => {
       save();
       showLocations();
+      syncFields();
       drawMap();
       clearTimeout(timer);
       timer = setTimeout(() => void predict(), 500);
@@ -476,6 +597,7 @@ export const hfPlannerCalculator: Calculator = {
     window.addEventListener("resize", onResize);
 
     showLocations();
+    syncFields();
     setupMapFirst(form, { panesKey: PANES_KEY, sidesKey: SIDES_KEY, rightName: "HF prediction" });
     if (state.a && state.b) timer = setTimeout(() => void predict(), 300);
     else status("Place both stations on the map.");
@@ -483,25 +605,44 @@ export const hfPlannerCalculator: Calculator = {
   },
 };
 
-/** The operational MUF through the day, with the frequencies entered drawn across. */
-function mufChart(hours: Hour[], freqs: number[], W: number): string {
-  const H = 200;
+/** MUF, FOT, LUF and the midpoint's critical frequency through the day, with the frequencies entered drawn across. */
+function freqChart(hours: Hour[], freqs: number[], W: number): string {
+  const H = 210;
   const L = 34;
   const R = freqs.length ? 40 : 10;
   const T = 22;
   const B = 24;
-  const top = Math.max(8, Math.ceil(Math.max(...hours.map((h) => h.opMuf), ...freqs) + 1));
+  const vals = hours.flatMap((h) => [h.muf, h.foF2]).filter(Number.isFinite);
+  const top = Math.max(8, Math.ceil(Math.max(...vals, ...freqs) + 1));
   const x = (hour: number) => L + (hour / 24) * (W - L - R);
   const y = (f: number) => T + (1 - Math.min(f, top) / top) * (H - T - B);
   const step = top > 20 ? 5 : 2;
-  const line = hours.map((h, i) => `${i ? "L" : "M"}${x(h.local + 0.5).toFixed(1)} ${y(h.opMuf).toFixed(1)}`).join("");
+  const line = (pick: (h: Hour) => number) => {
+    let d = "";
+    let pen = false;
+    for (const h of hours) {
+      const v = pick(h);
+      if (!Number.isFinite(v)) {
+        pen = false;
+        continue;
+      }
+      d += `${pen ? "L" : "M"}${x(h.local + 0.5).toFixed(1)} ${y(v).toFixed(1)}`;
+      pen = true;
+    }
+    return d;
+  };
+  // The usable band: from the LUF (or the bottom when none) up to the FOT.
+  const band = `${hours.map((h, i) => `${i ? "L" : "M"}${x(h.local + 0.5).toFixed(1)} ${y(h.fot).toFixed(1)}`).join("")}${[...hours].reverse().map((h) => `L${x(h.local + 0.5).toFixed(1)} ${y(Number.isFinite(h.luf) && h.luf < h.fot ? h.luf : h.fot).toFixed(1)}`).join("")}Z`;
   return `
-    <svg class="hf-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Operational MUF through the day">
+    <svg class="hf-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="MUF, FOT, LUF and critical frequency through the day">
       ${Array.from({ length: Math.floor(top / step) + 1 }, (_, i) => i * step).map((f) => `<line class="hf-grid" x1="${L}" x2="${W - R}" y1="${y(f)}" y2="${y(f)}"/><text class="hf-axis" x="${L - 6}" y="${y(f) + 4}" text-anchor="end">${f}</text>`).join("")}
       ${[0, 6, 12, 18].map((h) => `<text class="hf-axis" x="${x(h)}" y="${H - 6}" text-anchor="middle">${hh(h).slice(0, 2)}</text>`).join("")}
       <text class="hf-axis" x="${L - 6}" y="${T - 10}" text-anchor="end">MHz</text>
-      <path class="hf-below" d="${line}L${x(hours[hours.length - 1].local + 0.5)} ${y(0)}L${x(hours[0].local + 0.5)} ${y(0)}Z"/>
+      <path class="hf-band" d="${band}"/>
       ${freqs.map((f) => `<line class="hf-freq" x1="${L}" x2="${W - R}" y1="${y(f)}" y2="${y(f)}"/><text class="hf-flabel" x="${W - R + 4}" y="${y(f) + 4}">${mhz(f)}</text>`).join("")}
-      <path class="hf-muf" d="${line}"/>
+      <path class="hf-l-fof2" d="${line((h) => h.foF2)}"/>
+      <path class="hf-l-luf" d="${line((h) => h.luf)}"/>
+      <path class="hf-l-fot" d="${line((h) => h.fot)}"/>
+      <path class="hf-l-muf" d="${line((h) => h.muf)}"/>
     </svg>`;
 }

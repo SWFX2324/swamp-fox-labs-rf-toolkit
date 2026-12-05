@@ -97,13 +97,13 @@ export const CHECKS: Record<string, Check> = {
     id: "height",
     title: "Get higher, get out",
     how: "Step out of the vehicle or building, move to higher ground, or raise the antenna. Hills and buildings in the path block VHF and UHF.",
-    tool: { hash: "link", label: "Link Analysis" },
+    tool: { hash: "link", label: "Link Planner" },
   },
   range: {
     id: "range",
     title: "Within range?",
     how: "Check the path on the map with real terrain. If it's beyond range, use a relay, a higher site, more power or a better antenna.",
-    tool: { hash: "link", label: "Link Analysis" },
+    tool: { hash: "link", label: "Link Planner" },
   },
   noise: {
     id: "noise",

@@ -131,7 +131,7 @@ const inputValue = (v: number | undefined) => (v === undefined ? "" : String(v))
 
 export const powerPlanCalculator: Calculator = {
   id: "power",
-  title: "Power Requirements Planning Tool",
+  title: "Power Requirements Tool",
   shortTitle: "Power",
   // Builds the page: the equipment lines, the saved equipment picker, and the
   // load and generator results that follow every change.

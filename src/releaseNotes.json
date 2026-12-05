@@ -1,6 +1,23 @@
 {
   "releases": [
     {
+      "version": "2026.12.4.4",
+      "date": "2026-12-04",
+      "notes": {
+        "feature": [
+          "Home: tools regrouped into Map planning, Site planning and Field checks, with new names: VHF/UHF Link Planner, VHF/UHF Coverage Planner, COTM Planner, SatCom Planning Tool, SatCom Pointing Tool, Cable Loss Tool, Power Requirements Tool, Interference Tool, IP Networks Tool, Measurements Tool and App Health.",
+          "Check for updates on App Health and About: looks for a new version now.",
+          "HF Planner: choose each station's antenna (horizontal dipole, inverted V, vertical or isotropic) and its height, worked out over the ground type you pick. Results are no longer held down by treating every antenna as 0 dBi.",
+          "HF Planner: ground wave alongside sky wave, from NTIA's LFMF model, with the one that carries the link marked by hour and frequency.",
+          "HF Planner: MUF, FOT, LUF and the critical frequency (foF2) for the hour you pick and through the day.",
+          "HF Planner: an SSB voice mode for operator copy (10 dB SNR)."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.4.3",
       "date": "2026-12-04",
       "notes": {

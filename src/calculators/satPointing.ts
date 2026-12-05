@@ -118,7 +118,7 @@ const signedAngle = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${fmt(Mat
 
 export const satPointingCalculator: Calculator = {
   id: "sat",
-  title: "Terminal Pointing Tool",
+  title: "SatCom Pointing Tool",
   shortTitle: "Pointing",
   // Builds the page: the map, the inputs, and the pointing results that follow every change.
   render() {

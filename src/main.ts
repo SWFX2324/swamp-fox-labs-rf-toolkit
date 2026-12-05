@@ -3,6 +3,7 @@ import "./style.css";
 import { registerSW } from "virtual:pwa-register";
 import releaseNotes from "./releaseNotes.json";
 import { showUpdateButton } from "./calculators/updatePanel";
+import { setRegistration } from "./calculators/updateCheck";
 import { calculators } from "./calculators";
 import { renderHome } from "./calculators/home";
 import { THEME_EVENT, isDarkTheme } from "./calculators/theme";
@@ -35,6 +36,10 @@ const updateSW = registerSW({
   // Runs when a new version has downloaded and is waiting.
   onNeedRefresh() {
     showUpdateButton(() => updateSW(true), APP_VERSION);
+  },
+  // Kept for "Check for updates" (calculators/updateCheck.ts).
+  onRegisteredSW(_url, registration) {
+    setRegistration(registration);
   },
 });
 

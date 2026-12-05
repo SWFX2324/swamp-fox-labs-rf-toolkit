@@ -30,10 +30,9 @@ const ARROW = rfIcon("chevronRight");
 
 /** The tools in groups, in the order they're shown. */
 const GROUPS: [title: string, ids: string[]][] = [
-  ["Map planning", ["plan", "link", "coverage", "mesh", "cotm", "hf"]],
-  ["Antennas and satellite", ["antenna", "satlink", "sat"]],
-  ["Station", ["coax", "power", "cosite", "convert", "ipnet"]],
-  ["Field", ["ready", "troubleshoot"]],
+  ["Map planning", ["plan", "hf", "link", "coverage", "mesh", "cotm"]],
+  ["Site planning", ["satlink", "sat", "antenna", "coax", "power", "cosite", "ipnet", "convert"]],
+  ["Field checks", ["troubleshoot", "ready"]],
 ];
 
 /** The home page: the banner, then a card for each tool in its group, with its picture, name and a one-line description. */

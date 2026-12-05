@@ -354,7 +354,7 @@ function portsView(): string {
 
 export const ipNetworksCalculator: Calculator = {
   id: "ipnet",
-  title: "IP Networks",
+  title: "IP Networks Tool",
   shortTitle: "IP",
   render() {
     const page = document.createElement("div");
@@ -368,7 +368,7 @@ export const ipNetworksCalculator: Calculator = {
       }
     };
     page.innerHTML = `
-      ${banner("IP Networks", "", "", networkArt())}
+      ${banner("IP Networks Tool", "", "", networkArt())}
       <nav class="ipn-tabs" aria-label="Sections">${TABS.map(([t, label]) => `<button type="button" data-tab="${t}">${label}</button>`).join("")}</nav>
       <div data-out="view"></div>`;
     const view = page.querySelector<HTMLElement>('[data-out="view"]')!;

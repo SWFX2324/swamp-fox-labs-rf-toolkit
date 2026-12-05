@@ -268,8 +268,8 @@ function rateMargin(db: number): { text: string; cls: string } {
 
 export const satLinkCalculator: Calculator = {
   id: "satlink",
-  title: "Satellite Link Analysis",
-  shortTitle: "Sat Link",
+  title: "SatCom Planning Tool",
+  shortTitle: "SatCom",
   // Builds the page and recalculates the whole link on every change.
   render() {
     const form = document.createElement("form");

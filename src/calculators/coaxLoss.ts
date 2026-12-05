@@ -168,8 +168,8 @@ function rating(fraction: number): { text: string; cls: string } {
 
 export const coaxLossCalculator: Calculator = {
   id: "coax",
-  title: "Coaxial Attenuation Planning Tool",
-  shortTitle: "Coax",
+  title: "Cable Loss Tool",
+  shortTitle: "Cable",
   // Builds the page and recalculates the loss, delivered power and cable comparison on every change.
   render() {
     const form = document.createElement("form");

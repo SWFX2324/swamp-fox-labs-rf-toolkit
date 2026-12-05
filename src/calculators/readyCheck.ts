@@ -1,6 +1,8 @@
 // The Ready check page: one look before losing signal. Each line says whether
 // that part will work offline, and the plans' lines link to the tool to fix them.
 
+import { updateCheckHtml, wireUpdateCheck } from "./updateCheck";
+import releaseNotes from "../releaseNotes.json";
 import type { Calculator } from ".";
 import { banner } from "./banner";
 import { type ReadyReport, type ReadyRow, checkReadiness } from "./readiness";
@@ -33,14 +35,14 @@ function verdict(report: ReadyReport): string {
 
 export const readyCheckCalculator: Calculator = {
   id: "ready",
-  title: "Ready Check",
-  shortTitle: "Ready",
+  title: "App Health",
+  shortTitle: "Health",
   // Builds the page and runs the check; Check again runs it once more.
   render() {
     const page = document.createElement("div");
     page.className = "ready-page";
     page.innerHTML = `
-      ${banner("Ready check", "Before you lose signal: is everything you need saved on this device?")}
+      ${banner("App health", "Before you lose signal: is everything you need saved on this device?")}
       <div class="ready-body">
         <section class="card">
           <div data-out="verdict"><p class="ready-verdict">Checking…</p></div>
@@ -48,6 +50,7 @@ export const readyCheckCalculator: Calculator = {
             <button type="button" class="secondary" data-action="again">${rfIcon("refresh")}Check again</button>
             <button type="button" class="secondary" data-action="persist" hidden>${rfIcon("shield")}Keep saved maps</button>
           </div>
+          ${updateCheckHtml()}
         </section>
         <section class="card">
           <h2 class="ready-head">This device</h2>
@@ -61,6 +64,7 @@ export const readyCheckCalculator: Calculator = {
       </div>`;
     const out = (name: string) => page.querySelector<HTMLElement>(`[data-out="${name}"]`)!;
     const persistBtn = page.querySelector<HTMLButtonElement>('[data-action="persist"]')!;
+    wireUpdateCheck(page, releaseNotes.releases[0]?.version ?? "");
 
     // Runs the check and shows each line in its card.
     const run = async () => {

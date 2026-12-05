@@ -14,8 +14,8 @@ interface Step {
 
 const STEPS: Record<string, Step[]> = {
   home: [
-    { target: ".home-group", text: "Pick a tool. Link, Coverage and Mesh plan over real terrain; the rest cover antennas, satellite and your station." },
-    { target: 'a.tool-card[href="#ready"]', text: "Before you lose signal, run the Ready check to make sure maps and terrain are saved." },
+    { target: ".home-group", text: "Pick a tool. Map planning works over real terrain; site planning covers satellite, antennas, cables, power and networks." },
+    { target: 'a.tool-card[href="#ready"]', text: "Before you lose signal, open App Health to make sure maps and terrain are saved." },
     { target: "#settingsLink", text: "Units, coordinates and default radios are in Settings." },
   ],
   link: [
@@ -28,7 +28,7 @@ const STEPS: Record<string, Step[]> = {
   plan: [
     { target: 'details[data-pane="nets"]', text: "Start with nets: add one, set its frequency and type, then add its stations." },
     { target: ".lb-map", text: "Each station is a site on the map. Drag one to move it; other nets can share it." },
-    { target: ".lb-right .card", text: "Plan health: what each net is missing, co-site problems at each site, and offline terrain." },
+    { target: ".lb-right .card", text: "Plan health: what each net is missing, interference at each site, and offline terrain." },
   ],
   coverage: [
     { target: ".lb-map", text: "Tap the map to drop Site A. Add up to four more under More sites." },

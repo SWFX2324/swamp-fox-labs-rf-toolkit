@@ -392,7 +392,7 @@ interface SiteRun {
 
 export const coverageCalculator: Calculator = {
   id: "coverage",
-  title: "VHF/UHF Coverage Analysis",
+  title: "VHF/UHF Coverage Planner",
   shortTitle: "Coverage",
   // Builds the Coverage Analysis page: the sites and radios, the map, and the
   // coverage results. Changes mark the map out of date until Map coverage runs again.
@@ -1095,7 +1095,7 @@ export const coverageCalculator: Calculator = {
         const r = radiusM();
         const specs = siteSpecs();
         return {
-          title: "VHF/UHF Coverage Analysis",
+          title: "VHF/UHF Coverage Planner",
           points: specs.map((s, i) => ({ ...s.at, label: s.name, heightM: s.heightM, fields: i === 0 ? siteFields(s.at) : extraFields(i - 1) })),
           links: [],
           // Only shading that matches the current settings, as on this map.

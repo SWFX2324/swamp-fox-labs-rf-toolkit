@@ -2338,6 +2338,23 @@ div.hl-row { grid-template-columns: minmax(0, 1fr) auto 14px; }
 .hf-flabel { font: 600 11px var(--mono); fill: var(--accent); }
 .hf-credit { margin: 0 4px; }
 .hf-map.placing { cursor: crosshair; }
+.hf-freqs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
+.hf-freqs span { display: flex; flex-direction: column; align-items: center; padding: 5px 0; border-radius: 6px; background: var(--card-2); }
+.hf-freqs i { font: 600 11px var(--mono); font-style: normal; color: var(--text-2); }
+.hf-freqs b { font: 600 14px var(--mono); }
+.hf-row > i.hf-gw, .hf-key i.hf-gw { background-image: radial-gradient(circle, var(--text) 1.6px, transparent 2px); background-size: 100% 100%; }
+.hf-b.hf-gwb b::after { content: " G"; font-size: 10px; color: var(--text-2); }
+.hf-band { fill: color-mix(in srgb, var(--good) 20%, transparent); }
+.hf-l-muf { fill: none; stroke: var(--good); stroke-width: 2.5; }
+.hf-l-fot { fill: none; stroke: var(--good); stroke-width: 2; stroke-dasharray: 6 4; }
+.hf-l-luf { fill: none; stroke: var(--critical); stroke-width: 2; stroke-dasharray: 2 4; stroke-linecap: round; }
+.hf-l-fof2 { fill: none; stroke: var(--text-2); stroke-width: 1.5; }
+.hf-lines i { height: 0 !important; width: 18px !important; border-radius: 0 !important; }
+.hf-k-muf { border-top: 2.5px solid var(--good); }
+.hf-k-fot { border-top: 2px dashed var(--good); }
+.hf-k-luf { border-top: 2px dotted var(--critical); }
+.hf-k-fof2 { border-top: 1.5px solid var(--text-2); }
+.hf-gvs td { vertical-align: middle; }
 .hf-hour { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
 .hf-hour input { width: 100%; }
 .hf-now { margin: 0; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -2353,4 +2370,9 @@ div.hl-row { grid-template-columns: minmax(0, 1fr) auto 14px; }
   .hf-row > i { height: 18px; border-radius: 2px; }
   .hf-head b { font-size: 16px; }
 }
+.update-check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.update-check .note { margin: 0; font-size: 13px; }
+.update-check .note:empty { display: none; }
+.about-update { margin-bottom: 14px; }
+.about-update .update-check { margin-top: 0; }
 

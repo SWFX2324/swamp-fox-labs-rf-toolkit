@@ -29,6 +29,7 @@ export interface HfMode {
 export const HF_MODES: HfMode[] = [
   // Voice a trained operator can copy through some noise; clear voice needs more.
   { id: "ssb", name: "SSB voice", bandwidthHz: 3000, snrDb: 15 },
+  { id: "ssb-weak", name: "SSB voice, operator copy", bandwidthHz: 3000, snrDb: 10 },
   { id: "ssb-clear", name: "SSB voice, clear", bandwidthHz: 3000, snrDb: 25 },
   { id: "data", name: "Data, 3 kHz", bandwidthHz: 3000, snrDb: 10 },
   { id: "cw", name: "CW", bandwidthHz: 500, snrDb: 0 },
@@ -46,9 +47,12 @@ export interface HfInputs {
   freqsMHz: number[];
   mode: HfMode;
   noise: NoiseEnvironment;
-  /** Antenna gain over isotropic, dBi, both ends; the engine's antennas are isotropic plus this offset. */
+  /** Antenna gain offsets, dBi, on top of the patterns. */
   txGainDbi: number;
   rxGainDbi: number;
+  /** Antenna pattern files (VOACAP Type 14) in the engine's file system; isotropic when absent. */
+  txAntFile?: string;
+  rxAntFile?: string;
   /** Percent of days the SNR figure at reliability is quoted for. */
   reliabilityPct: number;
 }
@@ -65,12 +69,12 @@ export function buildInput(i: HfInputs): string {
     'PathTXName "TX"',
     `Path.L_tx.lat ${point(i.tx)[0]}`,
     `Path.L_tx.lng ${point(i.tx)[1]}`,
-    'TXAntFilePath "ISOTROPIC"',
+    `TXAntFilePath "${i.txAntFile ?? "ISOTROPIC"}"`,
     `TXGOS ${f(i.txGainDbi, 2)}`,
     'PathRXName "RX"',
     `Path.L_rx.lat ${rxLat}`,
     `Path.L_rx.lng ${rxLon}`,
-    'RXAntFilePath "ISOTROPIC"',
+    `RXAntFilePath "${i.rxAntFile ?? "ISOTROPIC"}"`,
     `RXGOS ${f(i.rxGainDbi, 2)}`,
     'AntennaOrientation "TX2RX"',
     `Path.year ${i.year}`,
@@ -86,7 +90,7 @@ export function buildInput(i: HfInputs): string {
     `Path.ManMadeNoise "${i.noise}"`,
     'Path.Modulation "ANALOG"',
     'Path.SorL "SHORTPATH"',
-    'RptFileFormat "RPT_D | RPT_OPMUF | RPT_SNR | RPT_SNRXX | RPT_BCR"',
+    'RptFileFormat "RPT_D | RPT_BMUFD | RPT_OPMUF | RPT_OPMUFD | RPT_PR | RPT_NOISETOTAL | RPT_NOISETOTALD | RPT_SNR | RPT_SNRXX | RPT_BCR"',
     ...["LL", "LR", "UL", "UR"].flatMap((c) => [`${c}.lat ${rxLat}`, `${c}.lng ${rxLon}`]),
     "latinc 1.0",
     "lnginc 1.0",
@@ -102,6 +106,11 @@ export interface HfCell {
   snr: number;
   /** SNR met on the reliability share of days, dB. */
   snrAtReliability: number;
+  /** Median received power, dBW. */
+  prDbw: number;
+  /** Total noise, dB above kT0b (P.372), and its upper decile, dB. */
+  noiseDb: number;
+  noiseUpperDb: number;
 }
 
 export interface HfHour {
@@ -109,6 +118,10 @@ export interface HfHour {
   utcHour: number;
   /** Operational MUF on a median day, MHz. */
   opMuf: number;
+  /** Operational MUF met on 90% of days (the FOT), MHz. */
+  opMuf90: number;
+  /** Basic MUF on a median day, MHz. */
+  muf50: number;
   cells: HfCell[];
 }
 
@@ -123,7 +136,7 @@ export function readResult(rows: Record<string, string>[], freqsMHz: number[]): 
     const key = Object.keys(r).find((k) => k.startsWith(start));
     return key ? Number(r[key]) : Number.NaN;
   };
-  const hours: HfHour[] = Array.from({ length: 24 }, (_, h) => ({ utcHour: h, opMuf: Number.NaN, cells: [] }));
+  const hours: HfHour[] = Array.from({ length: 24 }, (_, h) => ({ utcHour: h, opMuf: Number.NaN, opMuf90: Number.NaN, muf50: Number.NaN, cells: [] }));
   let distanceKm = Number.NaN;
   for (const r of rows) {
     const hour = col(r, "Hour") % 24;
@@ -131,13 +144,39 @@ export function readResult(rows: Record<string, string>[], freqsMHz: number[]): 
     const h = hours[hour];
     if (!h || !Number.isFinite(freq)) continue;
     distanceKm = col(r, "D -");
-    h.opMuf = col(r, "OPMUF");
-    h.cells.push({ freqMHz: freq, bcr: col(r, "BCR"), snr: col(r, "SNR -"), snrAtReliability: col(r, "SNRXXp") });
+    h.opMuf = col(r, "OPMUF -");
+    h.opMuf90 = col(r, "OPMUF90");
+    h.muf50 = col(r, "MUF50");
+    h.cells.push({ freqMHz: freq, bcr: col(r, "BCR"), snr: col(r, "SNR -"), snrAtReliability: col(r, "SNRXXp"), prDbw: col(r, "Pr -"), noiseDb: col(r, "FamT"), noiseUpperDb: col(r, "DuT") });
   }
   // Keep the frequencies in the order asked for.
   for (const h of hours) h.cells.sort((a, b) => freqsMHz.findIndex((x) => Math.abs(x - a.freqMHz) < 1e-6) - freqsMHz.findIndex((x) => Math.abs(x - b.freqMHz) < 1e-6));
   return { distanceKm, hours };
 }
+
+/** An input that has the engine dump each hour's path, for the midpoint's critical frequencies. */
+export function buildDumpInput(i: HfInputs): string {
+  return buildInput({ ...i, freqsMHz: [Math.min(...i.freqsMHz)] }).replace(/^RptFileFormat .*$/m, 'RptFileFormat "RPT_DUMPPATH"');
+}
+
+/** The F2 and E layer critical frequencies at the path's midpoint, by UTC hour, from the engine's path dump. */
+export function readMidpoint(dump: string): { foF2: number; foE: number }[] {
+  const out = Array.from({ length: 24 }, () => ({ foF2: Number.NaN, foE: Number.NaN }));
+  for (const part of dump.split(/^\s*Hour\s+=\s+/m).slice(1)) {
+    const hour = Number.parseInt(part, 10) % 24;
+    const mid = part.indexOf("MidPath");
+    if (!Number.isFinite(hour) || mid < 0) continue;
+    const block = part.slice(mid, mid + 800);
+    out[hour] = { foF2: Number(/foF2\s*=\s*([\d.]+)/.exec(block)?.[1]), foE: Number(/foE\s*=\s*([\d.]+)/.exec(block)?.[1]) };
+  }
+  return out;
+}
+
+/** P.533's thermal reference: kT0 per hertz, dBW. */
+const KT0_DBW = -204;
+
+/** SNR for a received power, a noise level (dB above kT0b) and a bandwidth, as P.533 works it out. */
+export const snrDb = (prDbw: number, noiseDb: number, bandwidthHz: number) => prDbw - noiseDb - 10 * Math.log10(bandwidthHz) - KT0_DBW;
 
 export type HfQuality = "good" | "marginal" | "poor";
 

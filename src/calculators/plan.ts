@@ -114,7 +114,7 @@ const template = `
       <div class="sheet-actions"><button type="button" class="secondary" data-action="printSheets">${rfIcon("download")}Print site sheets</button></div>`)}
     ${pane("routes", "mapping", "Routes", `
       <ul class="cp-list saved-routes plan-routes" data-out="routes"></ul>
-      <div class="sheet-actions"><button type="button" class="secondary" data-action="newRoute">${rfIcon("pin")}New route in Comms on the Move</button></div>`)}
+      <div class="sheet-actions"><button type="button" class="secondary" data-action="newRoute">${rfIcon("pin")}New route in the COTM Planner</button></div>`)}
     ${pane("share", "share", "Share", `
       <div class="plan-card">
         <h3 class="share-head">Export</h3>
@@ -264,7 +264,7 @@ export const planCalculator: Calculator = {
                 ${roleSelect(net, m)}
                 <span class="member-num">${siteNumber(m)}</span>
                 <span class="member-name">${escapeHtml(siteName(m))}</span>
-                ${net.type === "voice" && !sat && m !== control ? `<button type="button" class="secondary icon-btn" data-action="openLink" title="Open this path to net control in Link Analysis" aria-label="Open ${escapeHtml(siteName(m))} to net control in Link Analysis">${rfIcon("link")}</button>` : ""}
+                ${net.type === "voice" && !sat && m !== control ? `<button type="button" class="secondary icon-btn" data-action="openLink" title="Open this path to net control in the Link Planner" aria-label="Open ${escapeHtml(siteName(m))} to net control in the Link Planner">${rfIcon("link")}</button>` : ""}
                 <button type="button" class="secondary icon-btn" data-action="removeMember" aria-label="Take ${escapeHtml(siteName(m))} off this net">${rfIcon("close")}</button>
               </li>`,
             )
@@ -608,7 +608,7 @@ export const planCalculator: Calculator = {
       const short = await pathsMissingTerrain(paths);
       if (run !== healthRun) return;
       out("offline").innerHTML = short
-        ? row("", "Offline terrain", ["s-marginal", "Missing"], `Missing for ${short} of ${paths.length} ${paths.length === 1 ? "path" : "paths"}. <a href="#ready">Ready check</a>`, "")
+        ? row("", "Offline terrain", ["s-marginal", "Missing"], `Missing for ${short} of ${paths.length} ${paths.length === 1 ? "path" : "paths"}. <a href="#ready">App Health</a>`, "")
         : row("", "Offline terrain", ["s-good", "Saved"], "", "");
     };
 
@@ -1076,7 +1076,7 @@ export const planCalculator: Calculator = {
         removeMember(net, member);
         changed(true);
       } else if (b.dataset.action === "openLink" && member) {
-        if (!openNetIn("link", net.id, controlOf(net)!, member)) hint("This browser wouldn't save, so the net can't open in Link Analysis.");
+        if (!openNetIn("link", net.id, controlOf(net)!, member)) hint("This browser wouldn't save, so the net can't open in the Link Planner.");
       } else if (b.dataset.action === "openMesh") {
         if (!openNetIn("mesh", net.id)) hint("This browser wouldn't save, so the net can't open in the Mesh Planner.");
       } else if (b.dataset.action === "placeOnMap") {

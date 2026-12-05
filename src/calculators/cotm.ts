@@ -184,7 +184,7 @@ const template = `
 
   <aside class="results lb-right">
     <section class="card">
-      <div class="card-head"><h2 class="with-icon">${PANE_ICONS.mapping}Comms on the Move</h2></div>
+      <div class="card-head"><h2 class="with-icon">${PANE_ICONS.mapping}COTM Planner</h2></div>
       <div class="seg cotm-mode" role="group" aria-label="Analysis">
         <button type="button" data-mode="link">Link</button>
         <button type="button" data-mode="coverage">Coverage</button>
@@ -200,7 +200,7 @@ const template = `
 
 export const cotmCalculator: Calculator = {
   id: "cotm",
-  title: "Comms on the Move",
+  title: "COTM Planner",
   shortTitle: "COTM",
   render() {
     const form = document.createElement("form");
@@ -1055,7 +1055,7 @@ export const cotmCalculator: Calculator = {
         ...(state.route.length > 1 ? [{ ...state.route.at(-1)!, label: "End", kind: "end" as const }] : []),
       ];
       return {
-        title: "Comms on the Move",
+        title: "COTM Planner",
         tools,
         toolNote: out("status").textContent || out("hint").textContent || (results ? stepNote() : "Draw a route here or on the 2D map, then Run analysis."),
         onTool: (id: string) => {

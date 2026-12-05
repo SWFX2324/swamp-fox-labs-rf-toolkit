@@ -689,7 +689,7 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
         pinsChanged();
       };
       return {
-        title: "VHF/UHF Link Analysis",
+        title: "VHF/UHF Link Planner",
         points,
         links,
         k: lastParams?.k ?? STANDARD_K,

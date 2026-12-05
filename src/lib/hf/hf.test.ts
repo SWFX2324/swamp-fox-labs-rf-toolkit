@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { MAP_FILE_BYTES, MAP_VALUES, packIonos, unpackIonos } from "./ionosPack";
 import { parseReport } from "./hfEngine";
-import { HF_MODES, buildInput, hfQuality, readResult } from "./hfPlan";
+import { HF_MODES, buildInput, hfQuality, readMidpoint, readResult, snrDb } from "./hfPlan";
+import { GROUNDS, gainDbi, type14 } from "./antennaPattern";
 
 describe("HF engine support", () => {
   it("packs an ionosphere map losslessly", () => {
@@ -74,3 +75,43 @@ describe("HF Planner input and results", () => {
     expect([hfQuality(95), hfQuality(60), hfQuality(10)]).toEqual(["good", "marginal", "poor"]);
   });
 });
+
+describe("HF antenna patterns", () => {
+  it("matches the ITU's NEC-computed 14 MHz dipole at 10 m over average ground", () => {
+    // From ITURHFProp's dipole_14mhz_10m_aagl.13, broadside (azimuth 0), by elevation.
+    const itu: Record<number, number> = { 5: -3.78, 10: 1.72, 20: 6.05, 30: 7.05, 45: 5.35, 60: 1.23, 75: -3.12, 89: -4.58 };
+    const avg = GROUNDS.find((g) => g.id === "average")!.ground;
+    for (const [e, g] of Object.entries(itu)) expect(Math.abs(gainDbi("dipole", Number(e), 14, 10, avg) - g)).toBeLessThan(0.35);
+  });
+
+  it("writes a Type 14 file with 30 frequency blocks", () => {
+    const text = type14("dipole", 7.6, GROUNDS[2].ground, "test");
+    const lines = text.trim().split("\n");
+    expect(lines.length).toBe(5 + 30 * 10);
+    expect(lines[5].trim().split(/\s+/).length).toBe(12);
+    // A low dipole at 5 MHz sends its best gain near straight up (NVIS).
+    const up = gainDbi("dipole", 85, 5, 7.6, GROUNDS[2].ground);
+    const low = gainDbi("dipole", 10, 5, 7.6, GROUNDS[2].ground);
+    expect(up).toBeGreaterThan(low + 5);
+    // A vertical sends little straight up.
+    expect(gainDbi("whip", 85, 5, 2, GROUNDS[2].ground)).toBeLessThan(gainDbi("whip", 20, 5, 2, GROUNDS[2].ground));
+  });
+
+  it("reads the midpoint critical frequencies from a path dump", () => {
+    const dump = [
+      "\tHour  = 24 (hour UTC)",
+      "*   Control Point   -       MidPath   *",
+      "\tfoE   =  1.035 (MHz)",
+      "\tfoF2  =  6.948 (MHz)",
+      "\tHour  = 1 (hour UTC)",
+      "*   Control Point   -       MidPath   *",
+      "\tfoE   =  0.717 (MHz)",
+      "\tfoF2  =  6.095 (MHz)",
+    ].join("\n");
+    const m = readMidpoint(dump);
+    expect(m[0]).toEqual({ foF2: 6.948, foE: 1.035 });
+    expect(m[1].foF2).toBe(6.095);
+    expect(snrDb(-94.04, 61.78, 3000)).toBeCloseTo(13.41, 1);
+  });
+});
+

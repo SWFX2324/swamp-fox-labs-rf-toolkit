@@ -32,6 +32,7 @@ export interface Calculator {
 
 export const calculators: Calculator[] = [
   planCalculator,
+  hfPlannerCalculator,
   linkBudgetCalculator,
   coverageCalculator,
   meshCalculator,
@@ -39,14 +40,13 @@ export const calculators: Calculator[] = [
   satLinkCalculator,
   satPointingCalculator,
   antennaLengthCalculator,
-  hfPlannerCalculator,
   coaxLossCalculator,
   powerPlanCalculator,
-  converterCalculator,
   cositeCalculator,
   ipNetworksCalculator,
-  readyCheckCalculator,
+  converterCalculator,
   troubleshootCalculator,
+  readyCheckCalculator,
   settingsCalculator,
   aboutCalculator,
 ];

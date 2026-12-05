@@ -400,7 +400,7 @@ function formatRange(meters: number, unit: DistanceUnit): string {
 export const linkBudgetCalculator: Calculator = {
   id: "link",
   aliases: ["fspl"],
-  title: "VHF/UHF Link Analysis",
+  title: "VHF/UHF Link Planner",
   shortTitle: "Link",
   // Builds the Link Analysis page: the inputs, the map and terrain profile, and
   // the link budget, all recalculated on every change.

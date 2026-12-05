@@ -163,7 +163,7 @@ function waitingWords(pairs: PairResult[]): string {
 export function judgeNet(net: PlanNet, radio: NetRadio | string, w: PlanWorld, name: (id: string) => string): NetVerdict {
   const at = new Map(w.sites.map((s) => [s.id, s]));
   if (net.channel === "satcom" && net.members.length >= 2) {
-    return { status: "unchecked", headline: "Goes through the satellite, so it isn't checked here. Use Satellite Link Analysis.", lines: [], pairs: [] };
+    return { status: "unchecked", headline: "Goes through the satellite, so it isn't checked here. Use the SatCom Planning Tool.", lines: [], pairs: [] };
   }
   const pairIds = netPairs(net).filter(([x, y]) => at.has(x) && at.has(y));
   if (typeof radio === "string" || !pairIds.length) {

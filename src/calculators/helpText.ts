@@ -43,7 +43,7 @@ const shared = {
 const patternHelp =
   "The shape of the antenna's beam. Omni sends the same way in every direction; a sector covers a wedge (its beamwidth); Directional is a Yagi, panel or dish, with a beam that narrows as its gain rises. Antenna gain is the peak, on the beam; off the beam the app takes away what the pattern loses there, down to about 20–25 dB behind it. Higher-gain antennas also have a thinner beam up and down, so they can miss ground right under a tall mast.";
 const aimHelp =
-  "The compass direction the antenna faces, in degrees from true north: 0 is north, 90 east, 180 south, 270 west. A phone compass reads magnetic north; Terminal Pointing Tool shows the difference (declination) for your area.";
+  "The compass direction the antenna faces, in degrees from true north: 0 is north, 90 east, 180 south, 270 west. A phone compass reads magnetic north; the SatCom Pointing Tool shows the difference (declination) for your area.";
 const tiltHelp =
   "How far the beam points below the horizon, in degrees: built-in (electrical) tilt plus any mechanical tilt. 0 is level. A few degrees of downtilt fills in close to a tall site at the cost of reach. Leave 0 if you don't know it.";
 const kFactorHelp =
@@ -199,7 +199,7 @@ export const satPointingGuide: FieldGuide = {
 
 export const satLinkGuide: FieldGuide = {
   help: {
-    site: "Where your dish is. Press the crosshair for GPS or type coordinates (decimal lat/lon or MGRS). Filled in from Terminal Pointing Tool if you've used it.",
+    site: "Where your dish is. Press the crosshair for GPS or type coordinates (decimal lat/lon or MGRS). Filled in from the SatCom Pointing Tool if you've used it.",
     slot: shared.slot,
     band: "The satellite band. Picking one fills in typical uplink and downlink frequencies and clear-sky losses.",
     upGHz: "Your transmit (uplink) frequency from the access plan.",
@@ -269,7 +269,7 @@ export const settingsGuide: FieldGuide = {
       "What every antenna starts at on the planning tabs, in dBi. −3 dBi is a fair, slightly cautious figure for whips on portable and vehicle radios at VHF and UHF, which rarely reach their advertised gain without a good ground plane. Change it on a tab for a known antenna, such as a Yagi.",
     defaultHeight: "The height antennas start at on the planning tabs: new links, mesh nodes and coverage sites. About 6 ft suits a radio carried or set on a vehicle.",
     cableLossDb:
-      "Flat cable loss at each end, for the MANET Mesh Planner and VHF/UHF Coverage Analysis. The VHF/UHF Link Analysis works its cable loss from the cable type and length instead.",
+      "Flat cable loss at each end, for the MANET Mesh Planner and VHF/UHF Coverage Planner. The VHF/UHF Link Planner works its cable loss from the cable type and length instead.",
     connectorLossDb: "Loss per connector, adapter or coupler. 0.25 dB is a fair figure for each good, clean connection.",
     connectorsPerEnd: "How many connections sit between each radio and its antenna. Two is typical: radio to jumper, jumper to antenna.",
     sensitivityDerateDb:

@@ -47,7 +47,7 @@ function show(problems: number): void {
     flag.innerHTML = `${rfIcon("shield")}<span class="ready-flag-label">Not ready</span>`;
     document.querySelector(".top-actions")?.prepend(flag);
   }
-  const words = `Not ready for offline: ${problems} to fix. Open Ready check.`;
+  const words = `Not ready for offline: ${problems} to fix. Open App Health.`;
   flag.title = words;
   flag.setAttribute("aria-label", words);
 }

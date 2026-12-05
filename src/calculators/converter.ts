@@ -154,8 +154,8 @@ const SIGNED = new Set(["dbm", "dbw", "dbi", "dbd", "db"]);
 
 export const converterCalculator: Calculator = {
   id: "convert",
-  title: "Unit of Measure Conversion Tool",
-  shortTitle: "Convert",
+  title: "Measurements Tool",
+  shortTitle: "Measure",
   // Builds the four conversion cards. Typing in any box converts the value to
   // the card's common unit and fills in every other box from it.
   render() {

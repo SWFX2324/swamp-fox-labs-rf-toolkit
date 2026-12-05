@@ -7,6 +7,7 @@ import type { Calculator } from ".";
 import { PANE_ICONS } from "./mapFirst";
 import { banner } from "./banner";
 import releaseNotes from "../releaseNotes.json";
+import { updateCheckHtml, wireUpdateCheck } from "./updateCheck";
 
 interface Item {
   name: string;
@@ -29,7 +30,7 @@ const SECTIONS: Section[] = [
   {
     title: "Radio paths over terrain",
     icon: "terrain",
-    intro: "Used by the VHF/UHF Link Analysis, VHF/UHF Coverage Analysis and MANET Mesh Planner. Each path starts from free space, then adds what the ground takes away.",
+    intro: "Used by the VHF/UHF Link Planner, VHF/UHF Coverage Planner and MANET Mesh Planner. Each path starts from free space, then adds what the ground takes away.",
     items: [
       {
         name: "Free-space path loss",
@@ -112,26 +113,26 @@ const SECTIONS: Section[] = [
         name: "Satellite link budget",
         source: "Carrier-to-noise budget against ETSI DVB-S2 thresholds (EN 302 307-1), and DVB-S (EN 300 421) for 7/8 and BPSK",
         how: "Your small terminal works a gateway through the satellite, in two directions. The return (you to the gateway) is worked out from your uplink and the satellite's downlink to the gateway's big dish; the forward (the gateway to you) from the gateway's uplink and the satellite's downlink to your dish. Each is compared with what its modulation and FEC need. Interference from neighboring satellites isn't included, so real margins run a little lower.",
-        used: "Satellite Link Analysis",
+        used: "SatCom Planning Tool",
       },
       {
         name: "Pointing angles",
         source: "WGS84 earth geometry",
         how: "From your location to a geostationary satellite parked over the equator: which way to turn the dish (azimuth), how far to tilt it up (elevation) and how far to twist the feed (skew).",
-        used: "Terminal Pointing Tool",
+        used: "SatCom Pointing Tool",
       },
       {
         name: "Magnetic compass bearing",
         source: "World Magnetic Model (WMM2025), NOAA and the British Geological Survey",
         how: "A compass points to magnetic north, not true north. The model gives the difference for your location so the bearing matches a real compass. It's built into the app, so it works offline.",
-        used: "Terminal Pointing Tool",
+        used: "SatCom Pointing Tool",
       },
     ],
   },
   {
     title: "HF",
     icon: "pattern",
-    intro: "Used by the HF Planner.",
+    intro: "Used by the HF Planner. MUF, FOT and critical frequency come from the same ITU method: the FOT is the MUF reached on 90% of days, and the LUF is the lowest frequency that meets the mode on half the days.",
     items: [
       {
         name: "HF circuit prediction",
@@ -143,6 +144,16 @@ const SECTIONS: Section[] = [
         source: "ITU-R P.372, from the same ITU software",
         how: "Adds up atmospheric, galactic and man-made noise for the time, place and surroundings (quiet rural to city). On HF the noise floor usually decides what works more than the signal does.",
       },
+      {
+        name: "HF antennas over ground",
+        source: "Wire antenna and its ground image, with Fresnel reflection for the ground type (ITU-R P.527); matches the ITU's NEC-computed dipole to within 0.35 dB",
+        how: "Works out how much each antenna favors each elevation angle. A low dipole sends most of its signal nearly straight up, which is what NVIS needs; a vertical sends it low, which suits long paths and ground wave but not NVIS.",
+      },
+      {
+        name: "Ground wave",
+        source: "NTIA LFMF model, compiled from NTIA's code and checked against its test cases",
+        how: "The signal that hugs the ground. It works at short range, best on low frequencies, with vertical antennas and over wet ground or sea. It doesn't change with the ionosphere, so it's steady day and night; only the noise changes.",
+      },
     ],
   },
   {
@@ -153,13 +164,13 @@ const SECTIONS: Section[] = [
         name: "Coax loss",
         source: "Times Microwave coefficients for LMR, typical values for RG cable",
         how: "Cable loss grows with frequency and length: some from the metal conductor, some from the insulation. The app adds both for your cable, run length and connectors.",
-        used: "Coaxial Attenuation Planning Tool",
+        used: "Cable Loss Tool",
       },
       {
         name: "Loss from SWR",
         source: "ARRL Antenna Book",
         how: "When the antenna isn't a perfect match, some power bounces back down the cable and crosses it twice, losing more on the way. The app adds that to the cable loss.",
-        used: "Coaxial Attenuation Planning Tool",
+        used: "Cable Loss Tool",
       },
     ],
   },
@@ -209,7 +220,7 @@ export const aboutCalculator: Calculator = {
     const page = document.createElement("div");
     page.className = "about-wrap";
     const version = releaseNotes.releases[0]?.version;
-    page.innerHTML = `${banner("How it works", "The models and data behind every prediction, in plain English.", version ? `<span class="banner-meta">Version ${escapeHtml(version)}</span>` : "")}<div class="about-page">${SECTIONS.map(
+    page.innerHTML = `${banner("How it works", "The models and data behind every prediction, in plain English.", version ? `<span class="banner-meta">Version ${escapeHtml(version)}</span>` : "")}<section class="card about-update">${updateCheckHtml()}</section><div class="about-page">${SECTIONS.map(
       (s) => `
       <section class="card about-section">
         <div class="card-head"><h2 class="with-icon">${PANE_ICONS[s.icon]}${escapeHtml(s.title)}</h2></div>
@@ -228,6 +239,7 @@ export const aboutCalculator: Calculator = {
         </dl>
       </section>`,
     ).join("")}</div>`;
+    wireUpdateCheck(page, version ?? "");
     return page;
   },
 };
