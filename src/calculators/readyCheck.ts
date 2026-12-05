@@ -8,6 +8,26 @@ import { banner } from "./banner";
 import { type ReadyReport, type ReadyRow, checkReadiness } from "./readiness";
 import { rfIcon } from "../ui/rfIcons";
 import { escapeHtml } from "../lib/html";
+import { HF_MONTH_MB, hfPlanMonth, monthsAhead, saveHfMonths, savedHfMonths } from "../lib/hf/hfData";
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** Months listed in a row: "December, January and February". */
+const monthList = (ms: number[]) => {
+  const names = ms.map((m) => MONTHS[m - 1]!);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
+};
+/** The months to save: this one, the next two, and the HF Planner's. */
+const wantedMonths = () => {
+  const plan = (() => {
+    try {
+      return hfPlanMonth((k) => localStorage.getItem(k));
+    } catch {
+      return undefined;
+    }
+  })();
+  const ahead = monthsAhead(3);
+  return plan === undefined || ahead.includes(plan) ? ahead : [...ahead, plan];
+};
 
 /** The status mark for a line: a check, a warning, or a dash for nothing to check. */
 const mark = (r: ReadyRow) =>
@@ -61,6 +81,14 @@ export const readyCheckCalculator: Calculator = {
           <ul class="ready-list" data-out="plans"></ul>
           <p class="ready-how">To save an area: open the tool, zoom out to show the whole plan, and tap Download on the map.</p>
         </section>
+        <section class="card">
+          <h2 class="ready-head">HF data</h2>
+          <p class="ready-hf" data-out="hfSaved">Checking…</p>
+          <div class="ready-actions">
+            <button type="button" class="secondary" data-action="saveHf" hidden>${rfIcon("download")}<span data-out="hfLabel"></span></button>
+          </div>
+          <p class="note" data-out="hfStatus" role="status"></p>
+        </section>
       </div>`;
     const out = (name: string) => page.querySelector<HTMLElement>(`[data-out="${name}"]`)!;
     const persistBtn = page.querySelector<HTMLButtonElement>('[data-action="persist"]')!;
@@ -85,6 +113,37 @@ export const readyCheckCalculator: Calculator = {
       await navigator.storage?.persist?.().catch(() => false);
       void run();
     });
+    // HF data: which months are saved, and a button for the ones still to get.
+    const hfBtn = page.querySelector<HTMLButtonElement>('[data-action="saveHf"]')!;
+    let hfBusy = false;
+    const showHf = async () => {
+      const saved = await savedHfMonths();
+      const todo = wantedMonths().filter((m) => !saved.includes(m));
+      // Listed from this month on.
+      const now = new Date().getMonth() + 1;
+      const order = [...saved].sort((x, y) => ((x - now + 12) % 12) - ((y - now + 12) % 12));
+      out("hfSaved").textContent = saved.length ? `Saved: ${monthList(order)}.` : "No months saved.";
+      out("hfLabel").textContent = `Save ${todo.map((m) => MONTHS[m - 1]!.slice(0, 3)).join(", ")} (${Math.round(todo.length * HF_MONTH_MB)} MB)`;
+      hfBtn.hidden = hfBusy || !todo.length;
+    };
+    hfBtn.addEventListener("click", async () => {
+      const saved = await savedHfMonths();
+      const todo = wantedMonths().filter((m) => !saved.includes(m));
+      hfBusy = true;
+      hfBtn.hidden = true;
+      try {
+        await saveHfMonths(todo, (m, i) => {
+          out("hfStatus").textContent = `Saving ${MONTHS[m - 1]} (${i + 1} of ${todo.length})…`;
+        });
+        out("hfStatus").textContent = "";
+      } catch {
+        out("hfStatus").textContent = navigator.onLine ? "The download stopped. Try again." : "No connection. Try again when online.";
+      }
+      hfBusy = false;
+      await showHf();
+      void run();
+    });
+    void showHf();
     void run();
     return page;
   },

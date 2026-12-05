@@ -28,7 +28,8 @@ import { parseReport, runInput } from "../lib/hf/hfEngine";
 import { ANTENNA_KINDS, type AntennaKind, DEFAULT_LONG_WIRE_M, GROUNDS, nvisLoopPeakDbi, type14 } from "../lib/hf/antennaPattern";
 import { groundWaveLoss } from "../lib/hf/groundWave";
 import { pickAleSet, pickBackups } from "../lib/hf/ale";
-import { DEFAULT_SSN, HF_MODES, type HfCell, type HfResult, NOISE_ENVIRONMENTS, type NoiseEnvironment, HF_QUALITY_NAMES, buildDumpInput, buildInput, hfQuality, readMidpoint, readResult, snrDb } from "../lib/hf/hfPlan";
+import { forecastSsn, planYear } from "../lib/hf/sunspots";
+import { HF_MODES, type HfCell, type HfResult, NOISE_ENVIRONMENTS, type NoiseEnvironment, HF_QUALITY_NAMES, buildDumpInput, buildInput, hfQuality, readMidpoint, readResult, snrDb } from "../lib/hf/hfPlan";
 
 const KEY = "rf-toolkit:hf";
 const PANES_KEY = "rf-toolkit:hf-panes";
@@ -182,7 +183,7 @@ const template = (hu: string) => `
     ${pane("conditions", "weather", "Conditions", `
       <div class="fields">
         <label>Month<select name="month">${MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join("")}</select></label>
-        <label>Sunspot number (R12)<input name="ssn" type="number" inputmode="numeric" min="1" max="311" step="1" placeholder="${DEFAULT_SSN}" /></label>
+        <label>Sunspot number (R12)<input name="ssn" type="number" inputmode="numeric" min="1" max="311" step="1" data-ssn /></label>
         <label class="wide">Ground<select name="ground">${GROUNDS.map((g) => `<option value="${g.id}">${g.name}</option>`).join("")}</select></label>
       </div>`)}
   </div>
@@ -264,6 +265,9 @@ export const hfPlannerCalculator: Calculator = {
         form.querySelector(`details[data-pane="${s}"] .pane-title`)!.textContent = nameOf(s);
       }
       for (const el of form.querySelectorAll<HTMLElement>("[data-plan]")) el.hidden = el.dataset.plan !== state.fields.plan;
+      // Blank uses NOAA's forecast for the month, shown as the placeholder.
+      const month = Number(state.fields.month) || new Date().getMonth() + 1;
+      form.querySelector<HTMLInputElement>("[data-ssn]")!.placeholder = String(forecastSsn(planYear(month), month));
     };
     const showLocations = () => {
       for (const s of ["a", "b"] as const) {
@@ -386,7 +390,8 @@ export const hfPlannerCalculator: Calculator = {
       if (distanceBetweenM(a, b) < 1000) return status("Put the two stations at least 1 km apart.");
       const f = state.fields;
       const month = Number(f.month) || new Date().getMonth() + 1;
-      const ssn = num(f.ssn) ?? DEFAULT_SSN;
+      const year = planYear(month);
+      const ssn = num(f.ssn) ?? forecastSsn(year, month);
       if (ssn < 1 || ssn > 311) return status("The sunspot number runs from 1 to 311.");
       const ale = f.plan === "ale";
       const typed = (ale ? f.scanList : f.freqs).split(/[\s,;]+/).map(Number.parseFloat).filter((x) => Number.isFinite(x) && x > 0);
@@ -402,7 +407,7 @@ export const hfPlannerCalculator: Calculator = {
       for (const s of ["a", "b"] as const) if (ant[s].file) files[ant[s].path] = ant[s].file!;
       const powerW = (s: Side) => num(f[`${s}Power`]) ?? 20;
       const inputs = (tx: Side, rx: Side) => ({
-        tx: state[tx]!, rx: state[rx]!, year: new Date().getFullYear(), month, ssn, powerW: powerW(tx), freqsMHz: runFreqs, mode,
+        tx: state[tx]!, rx: state[rx]!, year, month, ssn, powerW: powerW(tx), freqsMHz: runFreqs, mode,
         noise: f[`${rx}Noise`] as NoiseEnvironment, txGainDbi: 0, rxGainDbi: 0, reliabilityPct: 90,
         txAntFile: ant[tx].file ? ant[tx].path : undefined, rxAntFile: ant[rx].file ? ant[rx].path : undefined,
       });
@@ -428,7 +433,10 @@ export const hfPlannerCalculator: Calculator = {
         renderResults();
       } catch (e) {
         if (id !== running) return;
-        status(navigator.onLine ? `The prediction didn't run: ${(e as Error).message}` : `No connection, and ${MONTHS[month - 1]}'s data isn't saved yet.`);
+        const message = (e as Error).message;
+        // A failed fetch means no connection, even when the browser thinks it's online.
+        const offline = !navigator.onLine || (!fetchedMonths.has(month) && /fetch|network|load/i.test(message));
+        status(offline ? `No connection, and ${MONTHS[month - 1]}'s data isn't saved. Save months in App Health.` : `The prediction didn't run: ${message}`);
       }
     };
 

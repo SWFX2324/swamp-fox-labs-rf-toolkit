@@ -185,6 +185,3 @@ export const hfQuality = (bcr: number): HfQuality => (!Number.isFinite(bcr) ? "e
 
 /** Each rating in words. */
 export const HF_QUALITY_NAMES: Record<HfQuality, string> = { excellent: "Excellent", good: "Good", marginal: "Marginal", none: "No link", error: "Error" };
-
-/** The 12-month smoothed sunspot number to start from: the planner asks the user to check the current value. */
-export const DEFAULT_SSN = 100;

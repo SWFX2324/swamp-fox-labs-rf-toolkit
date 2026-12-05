@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "2026.12.5.1",
+      "date": "2026-12-05",
+      "notes": {
+        "feature": [
+          "App Health: HF data card. See which months are saved and save this month, the next two and the HF Planner's month for offline use. Your plans now flags an HF month that isn't saved.",
+          "HF Planner: the sunspot number defaults to NOAA's forecast for the month you pick (the low edge of its range). Type a number to override it."
+        ],
+        "fix": [
+          "HF Planner: a month that can't load without a connection now says to save months in App Health."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.4.6",
       "date": "2026-12-04",
       "notes": {

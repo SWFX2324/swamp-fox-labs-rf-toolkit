@@ -20,6 +20,9 @@ import {
 } from "../lib/readiness";
 import { type TileId, tileUrl, tilesForPoints } from "../lib/terrainTiles";
 import type { LatLon } from "../lib/geo";
+import { hfPlanMonth, savedHfMonths } from "../lib/hf/hfData";
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export type ReadyStatus = "ok" | "warn" | "none";
 
@@ -170,6 +173,16 @@ export async function checkReadiness(): Promise<ReadyReport> {
     await planRow("coverage", "Coverage", "#coverage", coverage, "No site placed."),
     await planRow("mesh", "Mesh", "#mesh", mesh, "Fewer than 2 nodes placed."),
   );
+
+  // The HF Planner needs its month's ionosphere data; App Health's HF card saves it.
+  const hfMonth = hfPlanMonth(storage.getItem);
+  if (hfMonth === undefined) rows.push({ id: "hf", label: "HF Planner", status: "none", text: "Stations not placed.", blocking: true });
+  else
+    rows.push(
+      (await savedHfMonths()).includes(hfMonth)
+        ? { id: "hf", label: "HF Planner", status: "ok", text: `${MONTHS[hfMonth - 1]} data saved.`, blocking: true }
+        : { id: "hf", label: "HF Planner", status: "warn", text: `${MONTHS[hfMonth - 1]} data not saved.`, blocking: true },
+    );
 
   // The satellite map under every point, at any of the zooms a save keeps. A note: plans still calculate without it.
   // Every point once, even when two plans share it.
