@@ -20,7 +20,7 @@ import { type LinkQuality, linkLineLabels, linkLineStyle } from "../lib/linkLine
 import { locateButton, locateMe } from "./locate";
 import { RADIO_FILE, radioIconFile, radioMarker } from "./radioIcon";
 import { type ModelSettings, type TerrainLoss, terrainLoss } from "../lib/propagation";
-import { fetchPathElevations } from "./tileElevation";
+import { fetchPathElevations, fetchPathProfile } from "./tileElevation";
 import { createPathStore } from "../lib/pathStore";
 import { coordPlaceholder, formatCoordinates, parseCoordinates } from "../lib/coords";
 import { type LatLon, bearingDeg, distanceBetweenM, formatLatLon, parseLatLon, samplePath } from "../lib/geo";
@@ -417,11 +417,15 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
     loading = controller;
     setStatus("Loading terrain…");
     try {
-      const result = await fetchPathElevations(samplePath(tx, rx, sampleCount(distance)), controller.signal);
+      const result = await fetchPathProfile(samplePath(tx, rx, sampleCount(distance)), controller.signal);
       if (controller.signal.aborted) return;
-      elevations = result;
-      store.remember(tx, rx, result);
-      setStatus("");
+      elevations = result.heights;
+      // A coarse stand-in isn't kept, so the path gets the finer terrain once online.
+      if (result.coarse) setStatus("No connection, so this path uses the coarser terrain saved with the map area (about 30 m instead of 10 m). Ridges narrower than that may be missed.", true);
+      else {
+        store.remember(tx, rx, result.heights);
+        setStatus("");
+      }
     } catch (err) {
       if (controller.signal.aborted) return;
       setStatus(`${loadErrorText(err, "this path's terrain")} The rest of the link budget still works.`, true);

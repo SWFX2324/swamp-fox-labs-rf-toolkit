@@ -94,7 +94,11 @@ export function analyzeProfile(i: ProfileInputs): ProfileResult {
   return { points, worst, status, txGroundM: i.elevationsM[0], rxGroundM: i.elevationsM[n - 1] };
 }
 
-/** How many samples to take: about one per 90 m of DEM, within sane bounds. */
+/**
+ * How many points to sample along a path: one every 25 m, so a ridge or
+ * building-sized bump in 10 m terrain isn't stepped over, up to 1200 points
+ * (paths past 30 km are sampled more sparsely).
+ */
 export function sampleCount(distanceM: number): number {
-  return Math.min(200, Math.max(32, Math.ceil(distanceM / 90) + 1));
+  return Math.min(1200, Math.max(32, Math.ceil(distanceM / 25) + 1));
 }

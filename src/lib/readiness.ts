@@ -7,16 +7,19 @@
 import { AUTO_ENVIRONMENT, LAND_COVER_POINT_ZOOM } from "./landCover";
 import { type LatLon, distanceBetweenM, parseLatLon, samplePath } from "./geo";
 import { sampleCount } from "./profile";
-import { type TileId, chooseZoom, tilesCovering, tilesForPoints, zoomForPoints } from "./terrainTiles";
+import { AREA_MAX_ZOOM, MAX_ZOOM, type TileId, chooseZoom, tilesCovering, tilesForPoints, zoomForPoints } from "./terrainTiles";
 import type { StorageLike } from "./pathStore";
 import { parseCoordinates } from "./coords";
 import { loadPlan, planPaths } from "./plan";
 
 /** The terrain tiles a terrain profile between two points loads, as Link and Mesh fetch them. */
-export function pathTerrainTiles(a: LatLon, b: LatLon): TileId[] {
+export function pathTerrainTiles(a: LatLon, b: LatLon, maxZoom = MAX_ZOOM): TileId[] {
   const points = samplePath(a, b, sampleCount(distanceBetweenM(a, b)));
-  return tilesForPoints(points, zoomForPoints(points, 40));
+  return tilesForPoints(points, zoomForPoints(points, 40, maxZoom));
 }
+
+/** The coarser tiles a path falls back to offline: the zoom saved map areas keep. */
+export const coarsePathTerrainTiles = (a: LatLon, b: LatLon) => pathTerrainTiles(a, b, AREA_MAX_ZOOM);
 
 /** The terrain tiles a Coverage run loads: one zoom for every site's circle, as Coverage picks it. */
 export function coverageTerrainTiles(sites: LatLon[], radiusM: number): TileId[] {

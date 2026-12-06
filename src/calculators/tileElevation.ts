@@ -4,9 +4,9 @@
 // areas seen before work offline.
 
 import type { LatLon } from "../lib/geo";
-import { fetchWithRetry } from "../lib/errors";
+import { fetchWithRetry, isNetworkError } from "../lib/errors";
 import { Lru } from "../lib/lru";
-import { ElevationGrid, type TileId, decodeTile, pathHeights, tileUrl, tilesForPoints, zoomForPoints } from "../lib/terrainTiles";
+import { AREA_MAX_ZOOM, ElevationGrid, type TileId, decodeTile, pathHeights, tileUrl, tilesForPoints, zoomForPoints } from "../lib/terrainTiles";
 
 // Decoded tiles, the most recently used 300 (about 77 MB): an area seen again soon is decoded once.
 const decoded = new Lru<string, Float32Array>(300);
@@ -52,10 +52,35 @@ export async function loadTiles(
   await Promise.all([worker(), worker(), worker(), worker()]);
 }
 
+/** A path's ground heights, and whether they came from the coarser fallback tiles. */
+export interface PathProfile {
+  heights: number[];
+  /** True when the fine tiles couldn't load and the coarser saved ones stood in. */
+  coarse: boolean;
+}
+
+/**
+ * Ground heights in meters at each point, from the finest terrain the tile
+ * budget allows. With no connection, falls back to the coarser zoom that saved
+ * map areas keep, so areas saved before still work offline.
+ */
+export async function fetchPathProfile(points: LatLon[], signal?: AbortSignal): Promise<PathProfile> {
+  const load = async (z: number) => {
+    const grid = new ElevationGrid(z);
+    await loadTiles(tilesForPoints(points, z), grid, { signal });
+    return pathHeights(points.map((p) => grid.sample(p)));
+  };
+  const z = zoomForPoints(points, 40);
+  try {
+    return { heights: await load(z), coarse: false };
+  } catch (err) {
+    const coarseZ = zoomForPoints(points, 40, AREA_MAX_ZOOM);
+    if (signal?.aborted || coarseZ >= z || !isNetworkError(err)) throw err;
+    return { heights: await load(coarseZ), coarse: true };
+  }
+}
+
 /** Ground heights in meters at each point, ready for a terrain profile. */
 export async function fetchPathElevations(points: LatLon[], signal?: AbortSignal): Promise<number[]> {
-  const z = zoomForPoints(points, 40);
-  const grid = new ElevationGrid(z);
-  await loadTiles(tilesForPoints(points, z), grid, { signal });
-  return pathHeights(points.map((p) => grid.sample(p)));
+  return (await fetchPathProfile(points, signal)).heights;
 }

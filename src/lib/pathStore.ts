@@ -17,8 +17,8 @@ export interface SavedPath {
   savedAt: string;
 }
 
-// v2: profiles from Terrain Tiles (v1 held Open-Meteo profiles).
-const CACHE_KEY = "rf-toolkit:profile-cache-v2";
+// v3: profiles sampled every 25 m from finer tiles (v2 every 90 m; v1 held Open-Meteo profiles).
+const CACHE_KEY = "rf-toolkit:profile-cache-v3";
 const SAVED_KEY = "rf-toolkit:saved-paths";
 export const CACHE_LIMIT = 20;
 

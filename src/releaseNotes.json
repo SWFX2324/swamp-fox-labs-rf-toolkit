@@ -18,6 +18,20 @@
       }
     },
     {
+      "version": "2026.12.5.5",
+      "date": "2026-12-05",
+      "notes": {
+        "feature": [
+          "Finer terrain on paths: Link, Net Planner paths, Mesh links and relay hops now use about 10 m terrain in most of the US (was about 30 m), sampled every 25 m, so narrow ridges aren't missed."
+        ],
+        "fix": [
+          "Offline, a path whose finer terrain isn't saved uses the coarser terrain saved with the map area, and says so. App Health notes paths saved at coarser detail; Save everything brings them to full detail."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.5.4",
       "date": "2026-12-05",
       "notes": {

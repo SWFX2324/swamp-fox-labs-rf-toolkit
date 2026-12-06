@@ -11,8 +11,20 @@ import { EARTH_RADIUS_M } from "./horizon";
 
 export const TILE_SIZE = 256;
 export const TILE_URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
-/** Highest zoom worth fetching: about 38 m per pixel at the equator. */
-export const MAX_ZOOM = 12;
+/**
+ * Highest zoom for a path's profile: about 10 m per pixel at the equator (8 m
+ * at 35° latitude). In most of the US the tiles come from USGS 3DEP at about
+ * 10 m, so this is real detail; elsewhere the source is about 30 m and the
+ * extra zoom only costs downloads.
+ */
+export const MAX_ZOOM = 14;
+/**
+ * Highest zoom for areas (Coverage, saved map areas) and the fallback for a
+ * path whose finer tiles aren't on the device: about 38 m per pixel at the
+ * equator. Areas sample the ground every 50 m or more, so finer tiles
+ * wouldn't change them.
+ */
+export const AREA_MAX_ZOOM = 12;
 
 export interface TileId {
   z: number;
@@ -85,8 +97,8 @@ export function tilesForPoints(points: LatLon[], z: number): TileId[] {
 }
 
 /** The sharpest zoom at which these points need no more than maxTiles. */
-export function zoomForPoints(points: LatLon[], maxTiles = 40): number {
-  for (let z = MAX_ZOOM; z > 1; z--) if (tilesForPoints(points, z).length <= maxTiles) return z;
+export function zoomForPoints(points: LatLon[], maxTiles = 40, maxZoom = MAX_ZOOM): number {
+  for (let z = maxZoom; z > 1; z--) if (tilesForPoints(points, z).length <= maxTiles) return z;
   return 1;
 }
 
@@ -103,7 +115,7 @@ export function pathHeights(raw: number[]): number[] {
 
 /** The sharpest zoom whose tiles for this area stay within maxTiles. */
 export function chooseZoom(center: LatLon, radiusM: number, maxTiles = 36): number {
-  for (let z = MAX_ZOOM; z > 1; z--) if (tilesCovering(center, radiusM, z).length <= maxTiles) return z;
+  for (let z = AREA_MAX_ZOOM; z > 1; z--) if (tilesCovering(center, radiusM, z).length <= maxTiles) return z;
   return 1;
 }
 

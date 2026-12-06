@@ -59,10 +59,10 @@ describe("analyzeProfile", () => {
 });
 
 describe("sampleCount", () => {
-  it("takes about one sample per 90 m, between 32 and 200", () => {
+  it("takes one sample per 25 m, between 32 and 1200", () => {
     expect(sampleCount(500)).toBe(32);
-    expect(sampleCount(9000)).toBe(101);
-    expect(sampleCount(100_000)).toBe(200);
+    expect(sampleCount(9000)).toBe(361);
+    expect(sampleCount(100_000)).toBe(1200);
   });
 });
 

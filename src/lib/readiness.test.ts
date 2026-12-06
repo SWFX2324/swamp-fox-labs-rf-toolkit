@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverageTerrainTiles, pathTerrainTiles, readCoveragePlan, readLinkPlan, readMeshPlan } from "./readiness";
+import { coarsePathTerrainTiles, coverageTerrainTiles, pathTerrainTiles, readCoveragePlan, readLinkPlan, readMeshPlan } from "./readiness";
 import { chooseZoom, tilesCovering } from "./terrainTiles";
 
 /** A storage holding the given keys. */
@@ -51,5 +51,12 @@ describe("tiles to look for", () => {
     expect(tiles.length).toBeGreaterThan(0);
     expect(tiles.length).toBeLessThanOrEqual(40);
     expect(new Set(tiles.map((t) => t.z)).size).toBe(1);
+  });
+
+  it("uses 10 m tiles for a short path, with a 30 m fallback", () => {
+    const a = { lat: 35.6, lon: -82.55 };
+    const b = { lat: 35.62, lon: -82.5 };
+    expect(pathTerrainTiles(a, b)[0]!.z).toBe(14);
+    expect(coarsePathTerrainTiles(a, b)[0]!.z).toBe(12);
   });
 });

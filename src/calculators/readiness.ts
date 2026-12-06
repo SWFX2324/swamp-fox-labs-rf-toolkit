@@ -12,6 +12,7 @@ import {
   coverageTerrainTiles,
   landCoverAreaTiles,
   landCoverPointTiles,
+  coarsePathTerrainTiles,
   pathTerrainTiles,
   readCoveragePlan,
   readLinkPlan,
@@ -111,14 +112,25 @@ function imageryAround(p: LatLon): OfflineTile[] {
 /** "1 path" or "3 paths". */
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** How many of these paths have neither kept heights nor every terrain tile on the device. */
+/**
+ * Whether a path works offline: "fine" with its full-detail tiles, "coarse"
+ * with only the coarser ones saved map areas keep (it still works), or
+ * "missing". When the fine tiles are missing they're added to collect, so
+ * Save everything brings the path up to full detail.
+ */
+async function pathTerrain(a: LatLon, b: LatLon, terrain: (url: string) => Promise<boolean>, collect?: { cache: string; into: OfflineTile[] }): Promise<"fine" | "coarse" | "missing"> {
+  if (!(await missing(pathTerrainTiles(a, b), terrain, tileUrl, collect))) return "fine";
+  return (await missing(coarsePathTerrainTiles(a, b), terrain, tileUrl)) ? "missing" : "coarse";
+}
+
+/** How many of these paths have neither kept heights nor the terrain tiles to work offline. */
 export async function pathsMissingTerrain(list: { a: LatLon; b: LatLon }[]): Promise<number> {
   const terrain = cacheLookup(TERRAIN_CACHE);
   const paths = createPathStore(storage);
   let short = 0;
   for (const p of list) {
     if (paths.lookup(p.a, p.b)) continue;
-    if (await missing(pathTerrainTiles(p.a, p.b), terrain, tileUrl)) short++;
+    if ((await pathTerrain(p.a, p.b, terrain)) === "missing") short++;
   }
   return short;
 }
@@ -176,13 +188,17 @@ export async function checkReadiness(): Promise<ReadyReport> {
       else done = `Terrain saved for ${plan.area.sites.length > 1 ? `all ${plan.area.sites.length} sites` : "the area"}.`;
     } else {
       let short = 0;
+      let coarse = 0;
       for (const p of plan.paths) {
         if (paths.lookup(p.a, p.b)) continue;
-        if (await missing(pathTerrainTiles(p.a, p.b), terrain, tileUrl, terrainNeed)) short++;
+        const state = await pathTerrain(p.a, p.b, terrain, terrainNeed);
+        if (state === "missing") short++;
+        if (state === "coarse") coarse++;
       }
       const n = plan.paths.length;
+      const lower = coarse ? (n === 1 ? " Coarser detail; Save everything for full." : ` ${coarse} at coarser detail; Save everything for full.`) : "";
       if (short) problems.push(n === 1 ? "Terrain missing for the path." : `Terrain missing for ${short} of ${n} paths.`);
-      else done = n === 1 ? "Terrain saved for the path." : `Terrain saved for all ${n} paths.`;
+      else done = (n === 1 ? "Terrain saved for the path." : `Terrain saved for all ${n} paths.`) + lower;
     }
     if (plan.auto) {
       const tiles = plan.area ? landCoverAreaTiles(plan.area.sites, plan.area.radiusM) : landCoverPointTiles(plan.points);
