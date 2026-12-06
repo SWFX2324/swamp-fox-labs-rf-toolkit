@@ -14,10 +14,18 @@ export interface SavedPath {
   tx: LatLon;
   rx: LatLon;
   elevationsM: number[];
+  /** Share of the profile from 1 m lidar, 0 when checked and none; missing when not checked yet. */
+  lidar?: number;
   savedAt: string;
 }
 
-// v3: profiles sampled every 25 m from finer tiles (v2 every 90 m; v1 held Open-Meteo profiles).
+/** A kept profile and whether it was checked for lidar. */
+export interface KeptProfile {
+  elevationsM: number[];
+  lidar?: number;
+}
+
+// v3 (entries may carry a lidar share): profiles sampled every 25 m from finer tiles (v2 every 90 m; v1 held Open-Meteo profiles).
 const CACHE_KEY = "rf-toolkit:profile-cache-v3";
 const SAVED_KEY = "rf-toolkit:saved-paths";
 export const CACHE_LIMIT = 20;
@@ -56,21 +64,35 @@ function write(storage: StorageLike, key: string, value: unknown): boolean {
  * paths and the paths the user saved by name, so a path opens without a connection.
  */
 export function createPathStore(storage: StorageLike) {
-  type CacheEntry = { key: string; elevationsM: number[] };
+  type CacheEntry = KeptProfile & { key: string };
+
+  const kept = (tx: LatLon, rx: LatLon): KeptProfile | undefined => {
+    const key = pathKey(tx, rx);
+    const found = read<SavedPath>(storage, SAVED_KEY).find((p) => pathKey(p.tx, p.rx) === key) ?? read<CacheEntry>(storage, CACHE_KEY).find((e) => e.key === key);
+    return found && { elevationsM: found.elevationsM, lidar: found.lidar };
+  };
 
   return {
     /** Elevations for this exact path, from the cache or a saved path. */
     lookup(tx: LatLon, rx: LatLon): number[] | undefined {
-      const key = pathKey(tx, rx);
-      const saved = read<SavedPath>(storage, SAVED_KEY).find((p) => pathKey(p.tx, p.rx) === key);
-      return saved?.elevationsM ?? read<CacheEntry>(storage, CACHE_KEY).find((e) => e.key === key)?.elevationsM;
+      return kept(tx, rx)?.elevationsM;
     },
 
-    /** Remember a fetched profile, keeping the most recent CACHE_LIMIT. */
-    remember(tx: LatLon, rx: LatLon, elevationsM: number[]): void {
+    /** The kept profile for this exact path and whether it was checked for lidar. */
+    kept,
+
+    /**
+     * Remember a fetched profile, keeping the most recent CACHE_LIMIT. With a
+     * lidar check, a saved path between the same pins takes the new profile too.
+     */
+    remember(tx: LatLon, rx: LatLon, elevationsM: number[], lidar?: number): void {
       const key = pathKey(tx, rx);
       const rest = read<CacheEntry>(storage, CACHE_KEY).filter((e) => e.key !== key);
-      write(storage, CACHE_KEY, [{ key, elevationsM }, ...rest].slice(0, CACHE_LIMIT));
+      write(storage, CACHE_KEY, [{ key, elevationsM, lidar }, ...rest].slice(0, CACHE_LIMIT));
+      if (lidar === undefined) return;
+      const saved = read<SavedPath>(storage, SAVED_KEY);
+      if (saved.some((p) => pathKey(p.tx, p.rx) === key))
+        write(storage, SAVED_KEY, saved.map((p) => (pathKey(p.tx, p.rx) === key ? { ...p, elevationsM, lidar } : p)));
     },
 
     /** Every path the user saved, sorted by name. */

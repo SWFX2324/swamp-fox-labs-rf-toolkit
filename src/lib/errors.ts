@@ -44,7 +44,13 @@ const retryable = (err: unknown) => isNetworkError(err) || (err instanceof Serve
 export async function fetchWithRetry(
   url: string,
   signal?: AbortSignal,
-  { timeoutMs = FETCH_TIMEOUT_MS, retries = 1, retryDelayMs = 1000, fetcher = fetch as typeof fetch }: { timeoutMs?: number; retries?: number; retryDelayMs?: number; fetcher?: typeof fetch } = {},
+  {
+    timeoutMs = FETCH_TIMEOUT_MS,
+    retries = 1,
+    retryDelayMs = 1000,
+    fetcher = fetch as typeof fetch,
+    init,
+  }: { timeoutMs?: number; retries?: number; retryDelayMs?: number; fetcher?: typeof fetch; init?: RequestInit } = {},
 ): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     const controller = new AbortController();
@@ -57,7 +63,7 @@ export async function fetchWithRetry(
     signal?.addEventListener("abort", stop);
     try {
       if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-      const res = await fetcher(url, { signal: controller.signal });
+      const res = await fetcher(url, { ...init, signal: controller.signal });
       if (!res.ok) throw new ServerError(res.status);
       return res;
     } catch (err) {

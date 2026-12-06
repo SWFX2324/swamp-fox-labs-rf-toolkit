@@ -21,6 +21,7 @@ import { locateButton, locateMe } from "./locate";
 import { RADIO_FILE, radioIconFile, radioMarker } from "./radioIcon";
 import { type ModelSettings, type TerrainLoss, terrainLoss } from "../lib/propagation";
 import { fetchPathElevations, fetchPathProfile } from "./tileElevation";
+import { fetchLidarProfile, lidarSampleCount, mayHaveLidar } from "../lib/lidar";
 import { createPathStore } from "../lib/pathStore";
 import { coordPlaceholder, formatCoordinates, parseCoordinates } from "../lib/coords";
 import { type LatLon, bearingDeg, distanceBetweenM, formatLatLon, parseLatLon, samplePath } from "../lib/geo";
@@ -276,6 +277,8 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
   let surface: { image: { url: string; bounds: { north: number; south: number; east: number; west: number } }; data: RelaySurface } | undefined;
   let surfaceOverlay: L.ImageOverlay | undefined;
   let elevations: number[] | undefined;
+  /** Share of the path's terrain from 1 m lidar: 0 when checked and none, undefined when not checked. */
+  let elevationsLidar: number | undefined;
   let loading: AbortController | undefined;
   let map: L.Map | undefined;
   let clearControl: ClearControl | undefined;
@@ -400,21 +403,24 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
   const loadProfile = async () => {
     loading?.abort();
     elevations = undefined;
+    elevationsLidar = undefined;
     if (!tx || !rx) return;
     const distance = distanceBetweenM(tx, rx);
     if (distance < 50) {
       setStatus("Move the pins farther apart.", true);
       return;
     }
-    const kept = store.lookup(tx, rx);
-    if (kept) {
-      elevations = kept;
-      setStatus("");
-      onPathChange();
-      return;
-    }
+    const kept = store.kept(tx, rx);
     const controller = new AbortController();
     loading = controller;
+    if (kept) {
+      elevations = kept.elevationsM;
+      elevationsLidar = kept.lidar;
+      setStatus("");
+      onPathChange();
+      if (kept.lidar === undefined) void addLidar(tx, rx, controller.signal);
+      return;
+    }
     setStatus("Loading terrain…");
     try {
       const result = await fetchPathProfile(samplePath(tx, rx, sampleCount(distance)), controller.signal);
@@ -425,12 +431,42 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
       else {
         store.remember(tx, rx, result.heights);
         setStatus("");
+        void addLidar(tx, rx, controller.signal);
       }
     } catch (err) {
       if (controller.signal.aborted) return;
       setStatus(`${loadErrorText(err, "this path's terrain")} The rest of the link budget still works.`, true);
     }
     onPathChange();
+  };
+
+  // Swaps in 1 m lidar terrain where the US elevation service has it. It's slow,
+  // so the tile profile shows first; on failure the tiles stay and it's tried
+  // again next time the path opens.
+  const addLidar = async (a: LatLon, b: LatLon, signal: AbortSignal) => {
+    if (!mayHaveLidar(a, b) || !navigator.onLine) return;
+    const checking = "Checking for 1 m lidar terrain…";
+    const clearChecking = () => {
+      if (el("status").textContent === checking) setStatus("");
+    };
+    setStatus(checking);
+    try {
+      const got = await fetchLidarProfile(samplePath(a, b, lidarSampleCount(distanceBetweenM(a, b))), signal);
+      if (signal.aborted || !elevations) return;
+      clearChecking();
+      if (!got) {
+        elevationsLidar = 0;
+        store.remember(a, b, elevations, 0);
+        return;
+      }
+      elevations = got.heights;
+      elevationsLidar = got.lidarShare;
+      store.remember(a, b, got.heights, got.lidarShare);
+      if (!el("status").textContent) setStatus(got.lidarShare >= 0.95 ? "Using 1 m lidar terrain." : `Using 1 m lidar for ${Math.round(got.lidarShare * 100)}% of the path, 10 m elsewhere.`);
+      onPathChange();
+    } catch {
+      if (!signal.aborted) clearChecking();
+    }
   };
 
   // Terrain along both hops, from the saved-path store when it has them.
@@ -772,6 +808,7 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
     relayElevations = [undefined, undefined];
     setSurface(undefined);
     elevations = undefined;
+    elevationsLidar = undefined;
     setStatus("");
     syncPins();
     onPathChange();
@@ -790,11 +827,17 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
     tx = path.tx;
     rx = path.rx;
     elevations = path.elevationsM;
+    elevationsLidar = path.lidar;
     saveName.value = path.name;
     setStatus(`Opened "${path.name}".`);
     syncPins();
     if (map) fitPath(map);
     onPathChange();
+    if (path.lidar === undefined) {
+      const controller = new AbortController();
+      loading = controller;
+      void addLidar(path.tx, path.rx, controller.signal);
+    }
   };
   // Redraws the saved paths list, each with an Open button (its name) and a Delete button.
   const listSaved = () => {
@@ -840,7 +883,7 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
       saveName.focus();
       return;
     }
-    if (!store.save({ name, tx, rx, elevationsM: elevations })) {
+    if (!store.save({ name, tx, rx, elevationsM: elevations, lidar: elevationsLidar })) {
       setStatus("This browser wouldn't save the path. Storage may be full or blocked.", true);
       return;
     }
@@ -1108,7 +1151,7 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
       const w = result.worst;
       const [tv, ts] = tight(w);
       stats = [
-        ["Terrain loss", `${fmt(loss.lossDb, 1)} dB`, `Beyond free space (${loss.model === "itm" ? "Longley-Rice" : "Bullington"})`],
+        ["Terrain loss", `${fmt(loss.lossDb, 1)} dB`, `Beyond free space (${loss.model === "itm" ? "Longley-Rice" : "Bullington"}${elevationsLidar ? (elevationsLidar >= 0.95 ? ", 1 m lidar" : `, ${Math.round(elevationsLidar * 100)}% lidar`) : ""})`],
         ["Tightest point", tv, `${d(w.distanceM)} from ${nameOf("tx")}. ${ts}`],
         ["Distance", d(path.distanceM), `Bearing ${fmt(bearingDeg(tx, rx), 0)}°, back ${fmt(bearingDeg(rx, tx), 0)}°`],
       ];

@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "2026.12.5.7",
+      "date": "2026-12-05",
+      "notes": {
+        "feature": [
+          "1 m lidar terrain on Link paths in the US: the path shows on regular terrain first, then switches to lidar when it arrives (10 to 30 s). Terrain loss notes when lidar is used. It's kept on the device for offline use, and saved paths switch over the next time they open online."
+        ],
+        "fix": [],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.5.6",
       "date": "2026-12-05",
       "notes": {

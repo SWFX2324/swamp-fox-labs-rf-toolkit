@@ -53,3 +53,24 @@ describe("saved paths", () => {
     expect(full.save({ name: "x", tx: a, rx: b, elevationsM: [1] })).toBe(false);
   });
 });
+
+describe("lidar checks", () => {
+  const a = { lat: 40, lon: -105 };
+  const b = { lat: 40.1, lon: -105.1 };
+
+  it("keeps whether a profile was checked for lidar", () => {
+    const store = createPathStore(memoryStorage());
+    store.remember(a, b, [1, 2]);
+    expect(store.kept(a, b)).toEqual({ elevationsM: [1, 2], lidar: undefined });
+    store.remember(a, b, [1, 2, 3], 0.8);
+    expect(store.kept(a, b)).toEqual({ elevationsM: [1, 2, 3], lidar: 0.8 });
+  });
+
+  it("gives a saved path the lidar profile", () => {
+    const store = createPathStore(memoryStorage());
+    store.save({ name: "Ridge", tx: a, rx: b, elevationsM: [1, 2] });
+    store.remember(a, b, [5, 6, 7], 1);
+    expect(store.saved()[0]).toMatchObject({ elevationsM: [5, 6, 7], lidar: 1 });
+    expect(store.lookup(a, b)).toEqual([5, 6, 7]);
+  });
+});
