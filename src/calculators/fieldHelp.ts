@@ -71,6 +71,31 @@ function labelHead(label: HTMLLabelElement): HTMLElement {
 }
 
 /**
+ * A label holding a help button would otherwise belong to that button (the
+ * first control inside it): tapping the label's words opened the help, and the
+ * box had no name. This ties the label to its box instead, names the box by
+ * the label's words, and names a unit dropdown beside it ("Frequency unit").
+ */
+function tieLabel(label: HTMLLabelElement, head: HTMLElement): void {
+  const [box, ...rest] = label.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select, textarea");
+  if (!box) return;
+  // The label's words, apart from the help button, in a span the box can point to.
+  let words = head.querySelector<HTMLElement>(":scope > .label-words");
+  if (!words) {
+    words = document.createElement("span");
+    words.className = "label-words";
+    for (const n of [...head.childNodes]) if (!(n instanceof HTMLElement && n.classList.contains("help-btn"))) words.append(n);
+    head.prepend(words);
+  }
+  words.id ||= `field-words-${++helpCounter}`;
+  box.id ||= `field-box-${++helpCounter}`;
+  label.htmlFor = box.id;
+  box.setAttribute("aria-labelledby", words.id);
+  const text = words.textContent?.trim() ?? "";
+  for (const other of rest) if (!other.hasAttribute("aria-label") && !other.hasAttribute("aria-labelledby")) other.setAttribute("aria-label", `${text} unit`);
+}
+
+/**
  * Adds field help and the Simple/Advanced switch to a rendered page (see the
  * top of this file). defaults are the values the advanced fields start with,
  * so the page can say when a hidden field has been changed.
@@ -96,6 +121,7 @@ export function enhanceFields(root: HTMLElement, guide: FieldGuide, defaults: Re
     help.textContent = text;
     head.append(button);
     label.append(help);
+    tieLabel(label, head);
     button.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();

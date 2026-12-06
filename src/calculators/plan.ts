@@ -5,6 +5,7 @@
 // over terrain (see planVerdict), checks the radios at each site (co-site),
 // and whether the terrain for every path is saved for offline use.
 
+import { formatCoordinates, parseCoordinates } from "../lib/coords";
 import * as L from "leaflet";
 import type { Calculator } from ".";
 import { DATA_ATTRIBUTION, addClearControl, createMap, showDefaultView } from "./mapKit";
@@ -149,6 +150,9 @@ const template = `
   </div>
 `;
 
+/** Said when a typed location can't be read. */
+const BAD_LOCATION = "That location wasn't understood. Use decimal degrees like 35.22710, -80.84310, or MGRS.";
+
 export const planCalculator: Calculator = {
   id: "plan",
   title: "Net Planner",
@@ -271,6 +275,7 @@ export const planCalculator: Calculator = {
             .join("")}</ul>
           <div class="member-add">
             <button type="button" class="secondary" data-action="placeOnMap" ${net.members.length >= MAX_MEMBERS || plan.sites.length >= MAX_SITES ? "disabled" : ""}>${rfIcon("pin")}${placingFor === net.id ? "Tap the map…" : "Add on map"}</button>
+            ${net.members.length < MAX_MEMBERS && plan.sites.length < MAX_SITES ? `<input data-action="addAt" type="text" placeholder="Or type lat, lon or MGRS" aria-label="Add a station at a location" autocomplete="off" spellcheck="false" />` : ""}
             ${others.length && net.members.length < MAX_MEMBERS ? `<select data-action="addExisting" aria-label="Add an existing site"><option value="">Add a site…</option>${others.map((s) => `<option value="${s.id}">${escapeHtml(siteName(s.id))}</option>`).join("")}</select>` : ""}
           </div>
           <div class="net-actions">
@@ -702,6 +707,7 @@ export const planCalculator: Calculator = {
         <div class="net-body">
           <div class="fields">
             <label>Name<input data-sf="name" type="text" maxlength="40" placeholder="Site ${i + 1}" value="${escapeHtml(s.name)}" /></label>
+            <label>Location<input data-sf="loc" type="text" autocomplete="off" spellcheck="false" value="${escapeHtml(formatCoordinates(s))}" /></label>
             <label>Batteries<input data-sb="batteries" type="number" inputmode="numeric" step="1" min="0" placeholder="0" value="${escapeHtml(s.batteries)}" /></label>
             <label>Battery rating<span class="input-unit"><input data-sb="batteryAh" type="number" inputmode="decimal" step="any" min="0" placeholder="${BB2590_AH}" value="${escapeHtml(s.batteryAh)}" /><span class="unit">Ah</span></span></label>
             <label>Battery health<span class="input-unit"><input data-sb="health" type="number" inputmode="decimal" step="any" min="0" max="100" placeholder="80" value="${escapeHtml(s.health)}" /><span class="unit">%</span></span></label>
@@ -773,6 +779,23 @@ export const planCalculator: Calculator = {
       } else return;
       save();
       refreshSheets();
+    });
+    // A site moved by typing its location; applied when the box is left or Enter is pressed.
+    out("sheets").addEventListener("change", (e) => {
+      const el = e.target as HTMLInputElement;
+      if (el.dataset.sf !== "loc") return;
+      const site = siteById(el.closest<HTMLElement>("[data-sheet]")?.dataset.sheet ?? "");
+      if (!site) return;
+      const at = parseCoordinates(el.value.trim());
+      if (!at) {
+        hint(BAD_LOCATION);
+        el.value = formatCoordinates(site);
+        return;
+      }
+      site.lat = at.lat;
+      site.lon = at.lon;
+      hint("");
+      changed(true);
     });
     for (const type of ["input", "change"]) out("sheets").addEventListener(type, (e) => e.stopPropagation());
 
@@ -1092,6 +1115,25 @@ export const planCalculator: Calculator = {
         const member = sel.closest<HTMLElement>("[data-member]")?.dataset.member;
         if (net && member) setRole(net, member, sel.value as "C" | "AC" | "X" | "");
         changed(true);
+        return;
+      }
+      if (sel.dataset.action === "addAt") {
+        // A station typed in by location, for when tapping the map isn't practical.
+        const net = plan.nets.find((n) => n.id === sel.closest<HTMLElement>("[data-net]")?.dataset.net);
+        const text = sel.value.trim();
+        if (!net || !text) return;
+        const at = parseCoordinates(text);
+        if (!at) {
+          hint(BAD_LOCATION);
+          return;
+        }
+        if (plan.sites.length >= MAX_SITES || net.members.length >= MAX_MEMBERS) return;
+        const site = newSite(at.lat, at.lon);
+        plan.sites.push(site);
+        net.members.push(site.id);
+        hint("");
+        changed(true);
+        if (map) fitAll(map);
         return;
       }
       if (sel.dataset.action !== "addExisting" || !sel.value) return;

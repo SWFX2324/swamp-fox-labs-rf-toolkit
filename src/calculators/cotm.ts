@@ -3,6 +3,7 @@
 // best of one or more fixed stations; Coverage steps the vehicle along the route with its coverage.
 // The math is in lib/cotm.ts; terrain comes from the same tiles as Coverage.
 
+import { parseCoordinates } from "../lib/coords";
 import { pathLossInBackground } from "./pathLossPool";
 import { loadErrorText } from "../lib/errors";
 import * as L from "leaflet";
@@ -151,7 +152,7 @@ const template = `
       <ul class="cp-list saved-routes" data-out="saved"></ul>`)}
     ${pane("checkpoints", "sites", "Checkpoints", `
       <ul class="cp-list" data-out="cps"></ul>
-      <div class="cotm-tools"><button type="button" class="secondary" data-action="addCp">${rfIcon("pin")}<span>Add checkpoint</span></button></div>`)}
+      <div class="cotm-tools"><button type="button" class="secondary" data-action="addCp">${rfIcon("pin")}<span>Add checkpoint</span></button><input type="text" data-at="cp" placeholder="Or type lat, lon or MGRS" aria-label="Add a checkpoint at a location" autocomplete="off" spellcheck="false" /></div>`)}
     ${pane("radio", "radio", "Radio", `
       <div class="fields">
         ${numField("freq", "Frequency", "MHz", 'min="0" placeholder="150"')}
@@ -168,7 +169,7 @@ const template = `
     ${pane("station", "rx", "Stations", `
       <div data-show="link">
         <ul class="cp-list" data-out="stations"></ul>
-        <div class="cotm-tools"><button type="button" class="secondary" data-action="placeSite">${rfIcon("pin")}<span>Add station</span></button></div>
+        <div class="cotm-tools"><button type="button" class="secondary" data-action="placeSite">${rfIcon("pin")}<span>Add station</span></button><input type="text" data-at="site" placeholder="Or type lat, lon or MGRS" aria-label="Add a station at a location" autocomplete="off" spellcheck="false" /></div>
         <label class="cotm-from">From the Net Planner<select data-out="fromPlan" aria-label="Stations from the Net Planner"></select></label>
       </div>
       <p class="note" data-show="link">Every station uses this radio:</p>
@@ -421,19 +422,21 @@ export const cotmCalculator: Calculator = {
       drawMap();
     };
     // A tap on the 2D or 3D map: add a route point, a checkpoint, or a station, by the tool that's on.
-    const tapAt = (p: LatLon) => {
-        if (tool === "draw") {
+    const tapAt = (p: LatLon) => placeAt(tool, p);
+    // Adds a route point, a checkpoint (moved onto the route) or a station at p.
+    const placeAt = (kind: typeof tool, p: LatLon) => {
+        if (kind === "draw") {
           if (state.route.length >= MAX_ROUTE_POINTS) return hint(`Up to ${MAX_ROUTE_POINTS} route points.`);
           state.route.push(p);
           routeChanged();
-        } else if (tool === "cp") {
+        } else if (kind === "cp") {
           if (state.route.length < 2) return hint("Draw the route first.");
           if (state.checkpoints.length >= MAX_CHECKPOINTS) return hint(`Up to ${MAX_CHECKPOINTS} checkpoints.`);
           const at = projectOnRoute(state.route, p);
           state.checkpoints.push({ name: "", lat: at.at.lat, lon: at.at.lon });
           setTool("");
           checkpointsChanged();
-        } else if (tool === "site") {
+        } else if (kind === "site") {
           if (state.stations.length >= MAX_STATIONS) return hint(`Up to ${MAX_STATIONS} stations.`);
           state.stations.push({ name: "", ...p });
           setTool("");
@@ -442,6 +445,20 @@ export const cotmCalculator: Calculator = {
     };
     const waitForPage = () => (form.isConnected ? initMap() : setTimeout(waitForPage, 50));
     waitForPage();
+    // A checkpoint or station typed in by location, for when tapping the map isn't practical.
+    for (const box of form.querySelectorAll<HTMLInputElement>("input[data-at]")) {
+      box.addEventListener("change", (e) => {
+        e.stopPropagation();
+        const text = box.value.trim();
+        if (!text) return;
+        const p = parseCoordinates(text);
+        if (!p) return hint("That location wasn't understood. Use decimal degrees like 35.22710, -80.84310, or MGRS.");
+        box.value = "";
+        hint("");
+        placeAt(box.dataset.at as typeof tool, p);
+      });
+      box.addEventListener("input", (e) => e.stopPropagation());
+    }
 
     // ---- Editors: tap a station or checkpoint to rename or set it up ----
     // A small form in a popup at the marker: fields, Apply, and a two-tap Delete.
