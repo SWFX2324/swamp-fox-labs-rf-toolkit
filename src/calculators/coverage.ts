@@ -1,4 +1,5 @@
 import { THEME_EVENT, cssColor } from "./theme";
+import { pathLossInBackground } from "./pathLossPool";
 import { loadErrorText, shortReason } from "../lib/errors";
 import { PATTERNS_EVENT, importedPattern, openPatternManager, patternBeam, patternChoices, patternGain, patternOptionsHtml, patternWarning, refillPatternSelect } from "./patternLibrary";
 import { escapeHtml } from "../lib/html";
@@ -20,7 +21,6 @@ import {
   type SiteMargins,
   bestSite,
   combinedStats,
-  coveragePathLoss,
   coveragePatternLoss,
   coverageStats,
   marginAt,
@@ -39,11 +39,11 @@ import { EARTH_RADIUS_M } from "../lib/horizon";
 import { compassPoint } from "../lib/satPointing";
 import { ElevationGrid, chooseZoom, tilesCovering } from "../lib/terrainTiles";
 import { type OverlayBounds, buildOverlayKml, buildZip, fileName } from "../lib/export";
-import { type Environment, clutterLossDb, effectiveHeightM, findEnvironment } from "../lib/environment";
+import { type Environment, clutterLossDb, effectiveHeightM, findEnvironment, withTreeHeight } from "../lib/environment";
 import { applySettings, createPlanCard, pngBytes } from "./planBar";
 import { PANE_ICONS, moveModeBar, pane, setupMapFirst, sideToggles } from "./mapFirst";
 import { RADIO_FILE, radioIconFile, radioMarker } from "./radioIcon";
-import { bindTreeField, environmentOptions, treeHeightFieldHtml, withFormTrees } from "./environmentField";
+import { bindTreeField, environmentOptions, treeHeightFieldHtml, treeHeightM } from "./environmentField";
 import { globalK, readModel } from "./modelFields";
 import { climates, grounds } from "../lib/propagation";
 import { tabStateToSave, tabValues } from "../lib/appSettings";
@@ -382,6 +382,8 @@ interface SiteRun {
   samples: RadialSamples;
   cover?: { site: LandCoverPoint; points: LandCoverPoint[][] };
   pathLoss?: { key: string; loss: Float32Array[] };
+  /** The path loss being worked out in the background, by its key. */
+  pendingLoss?: string;
   patternLoss?: { key: string; loss: Float32Array[] | undefined };
   clutter?: { key: string; heights: Float32Array[]; loss: Float32Array[] };
   margins?: Float32Array[];
@@ -720,6 +722,9 @@ export const coverageCalculator: Calculator = {
 
     // Works out the margins from the sampled terrain and the current radios, and
     // redraws the shading and the results. Quick, so it runs on every change.
+    // Whether path loss is being worked out in the background, and the note to show when it's done.
+    let calculating = false;
+    let calcNote = "";
     const recompute = () => {
       const ready = runs.length > 0 && sampledFor === sampleKey();
       out("stale").hidden = runs.length === 0 || ready;
@@ -742,7 +747,14 @@ export const coverageCalculator: Calculator = {
       const rxCableLossDb = num("rxCable") || 0;
       if (!(freqHz > 0) || !Number.isFinite(rxSens)) return;
       // An environment with the typed tree height applied.
-      const trees = (e: Environment) => withFormTrees(form, "heightUnit", e);
+      // Read once: this runs for every sample point (tens of thousands), and reading the form each time froze the page.
+      const treeM = treeHeightM(form, "heightUnit");
+      const withTrees = new Map<Environment, Environment>();
+      const trees = (e: Environment) => {
+        let t = withTrees.get(e);
+        if (!t) withTrees.set(e, (t = withTreeHeight(e, treeM)));
+        return t;
+      };
       // Where the land-cover map has no data yet, the Settings fallback stands in.
       const env = trees(autoCover() ? fallbackEnvironment() : findEnvironment(field("environment").value));
       const rxH = toMeters(num("rxHeight") || 0, heightUnit());
@@ -751,6 +763,7 @@ export const coverageCalculator: Calculator = {
       // Each site's margins, from its own terrain, antenna and radio. The
       // terrain work only reruns when what it depends on changes.
       const next: { margins: Float32Array[]; offset: number; delta: number }[] = [];
+      let waiting = false;
       for (const [i, spec] of specs.entries()) {
         const run = runs[i];
         const eirpDbm = spec.powerDbm - spec.cableDb + spec.gainDbi;
@@ -773,7 +786,29 @@ export const coverageCalculator: Calculator = {
         const pathTxH = effectiveHeightM(siteEnv, txH);
         const pathRxH = lc ? run.clutter!.heights : effectiveHeightM(env, rxH);
         const lossKey = JSON.stringify([freqHz, pathTxH, lc ? `cover${rxH}` : pathRxH, model]);
-        if (run.pathLoss?.key !== lossKey) run.pathLoss = { key: lossKey, loss: coveragePathLoss(run.samples, freqHz, pathTxH, pathRxH, model) };
+        if (run.pathLoss?.key !== lossKey) {
+          // The slow part runs in the background; this comes back when it's done.
+          // The map keeps the last shading meanwhile.
+          if (run.pendingLoss !== lossKey) {
+            run.pendingLoss = lossKey;
+            pathLossInBackground(run.samples, freqHz, pathTxH, pathRxH, model).then(
+              (loss) => {
+                if (run.pendingLoss !== lossKey || !runs.includes(run)) return;
+                run.pendingLoss = undefined;
+                run.pathLoss = { key: lossKey, loss };
+                recompute();
+              },
+              (err: unknown) => {
+                if (run.pendingLoss !== lossKey) return;
+                run.pendingLoss = undefined;
+                calculating = false;
+                setStatus(`The calculation didn't finish: ${(err as Error).message}`, true);
+              },
+            );
+          }
+          waiting = true;
+          continue;
+        }
         const b = spec.beam;
         const beamKey = JSON.stringify([b, txH, rxH]);
         if (run.patternLoss?.key !== beamKey) {
@@ -797,6 +832,22 @@ export const coverageCalculator: Calculator = {
             sumGrids(run.patternLoss.loss, lc ? run.clutter!.loss : undefined),
           ),
         });
+      }
+      if (waiting) {
+        // A first run has nothing to show yet; a rerun keeps the last results until the new ones are in.
+        if (runs.some((r) => !r.margins)) {
+          out("results").hidden = true;
+          out("pill").hidden = true;
+        }
+        if (!calculating) {
+          calculating = true;
+          setStatus(specs.length > 1 ? `Calculating ${specs.length} sites…` : "Calculating…");
+        }
+        return;
+      }
+      if (calculating) {
+        calculating = false;
+        setStatus(calcNote, Boolean(calcNote));
       }
       next.forEach((n, i) => Object.assign(runs[i], n));
       syncDirectionNote(specs);
@@ -897,9 +948,6 @@ export const coverageCalculator: Calculator = {
         }
       }
       if (controller.signal.aborted) return;
-      setStatus(locations.length > 1 ? `Calculating ${locations.length} sites…` : "Calculating…");
-      // Let the status paint before the heavy loop.
-      await new Promise((resolve) => setTimeout(resolve, 30));
       runs = locations.map((at): SiteRun => {
         // Sea-floor depths become sea level: the signal crosses the water surface.
         const s = sampleRadials(at, r, detail.radials, detail.steps, (q) => Math.max(0, grid.sample(q)));
@@ -915,8 +963,10 @@ export const coverageCalculator: Calculator = {
         };
       });
       sampledFor = sampleKey();
+      calcNote = coverNote;
+      calculating = false;
       recompute();
-      setStatus(coverNote, Boolean(coverNote));
+      if (!calculating) setStatus(calcNote, Boolean(calcNote));
     };
 
     // Saves and redraws after any input changes.

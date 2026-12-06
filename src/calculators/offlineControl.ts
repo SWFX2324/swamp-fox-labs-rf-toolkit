@@ -59,7 +59,12 @@ async function storedText(): Promise<string> {
   try {
     let bytes = 0;
     for (const name of [TERRAIN_CACHE, LAND_COVER_CACHE, IMAGERY_CACHE]) {
-      for (const res of await (await caches.open(name)).matchAll()) bytes += (await res.blob()).size;
+      // Each tile's size from its header; only a tile without one is read in full.
+      // Reading every tile would load hundreds of MB into memory after a big save.
+      for (const res of await (await caches.open(name)).matchAll()) {
+        const length = Number(res.headers.get("content-length"));
+        bytes += length > 0 ? length : (await res.blob()).size;
+      }
     }
     return bytes ? `Terrain, land-cover and satellite tiles on this device: about ${formatMb(bytes)}.` : "";
   } catch {

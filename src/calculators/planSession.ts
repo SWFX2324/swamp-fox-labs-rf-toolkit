@@ -12,8 +12,12 @@ import { escapeHtml } from "../lib/html";
 import { loadPlan, savePlan } from "../lib/plan";
 import { linkToPlan, meshToPlan, netToLink, netToMesh, siteLabel } from "../lib/planTools";
 import { rfIcon } from "../ui/rfIcons";
-import { readLinkState } from "./linkBudget";
-import { readMeshState } from "./mesh";
+
+// The tools' saved state, read through their own code. That code loads only
+// when needed: it's already loaded when leaving the tool, and it loads here
+// when a net was left open in a tab that has since closed.
+const readLinkState = async () => (await import("./linkBudget")).readLinkState();
+const readMeshState = async () => (await import("./mesh")).readMeshState();
 
 export type PlanTool = "mesh" | "link";
 
@@ -67,8 +71,8 @@ export function planSessionFor(page: string): Session | undefined {
  * Opens a net in a tool: sets the tool's own work aside, writes the net in its
  * place, and goes to the tool. False when storage refuses.
  */
-export function openNetIn(tool: PlanTool, netId: string, a?: string, b?: string): boolean {
-  endPlanSession();
+export async function openNetIn(tool: PlanTool, netId: string, a?: string, b?: string): Promise<boolean> {
+  await endPlanSession();
   const plan = loadPlan(storage);
   const net = plan.nets.find((n) => n.id === netId);
   if (!net) return false;
@@ -111,7 +115,7 @@ function restoreAside(): void {
 }
 
 /** Brings the open net's edits back into the plan, then puts the tool's own work back. Does nothing when no net is open. */
-export function endPlanSession(): void {
+export async function endPlanSession(): Promise<void> {
   const aside = readAside();
   if (!aside) {
     try {
@@ -125,10 +129,11 @@ export function endPlanSession(): void {
   const plan = loadPlan(storage);
   if (plan.nets.some((n) => n.id === session.netId)) {
     if (session.tool === "mesh") {
-      savePlan(storage, meshToPlan(plan, session.netId, readMeshState()));
+      savePlan(storage, meshToPlan(plan, session.netId, await readMeshState()));
     } else if (session.a && session.b) {
       const pins = readJson<{ tx?: string; rx?: string }>(() => localStorage.getItem("rf-toolkit:terrain")) ?? {};
-      savePlan(storage, linkToPlan(plan, session.netId, session.a, session.b, readLinkState(), { tx: parseLatLon(pins.tx ?? ""), rx: parseLatLon(pins.rx ?? "") }));
+      const state = await readLinkState();
+      savePlan(storage, linkToPlan(plan, session.netId, session.a, session.b, state, { tx: parseLatLon(pins.tx ?? ""), rx: parseLatLon(pins.rx ?? "") }));
     }
   }
   restoreAside();
@@ -138,11 +143,11 @@ export function endPlanSession(): void {
  * Before a page shows: a net left open in another tool (or in a tab that has
  * since closed) is brought back into the plan first.
  */
-export function settlePlanSession(page: string): void {
+export async function settlePlanSession(page: string): Promise<void> {
   const aside = readAside();
   if (!aside) return;
   const s = readSession();
-  if (!s || s.tool !== page || s.netId !== aside.session.netId) endPlanSession();
+  if (!s || s.tool !== page || s.netId !== aside.session.netId) await endPlanSession();
 }
 
 /** The bar on top of a tool with a net open: which plan and net, and the way back. */
@@ -161,8 +166,7 @@ export function planSessionBar(page: string): HTMLElement | undefined {
     <span class="plan-session-text"><b>${escapeHtml(net.name || `Net ${i + 1}`)}</b> <span>${escapeHtml(plan.name || "Plan")} · ${escapeHtml(what)} · edits save to the plan</span></span>
     <button type="button" class="secondary" data-action="backToPlan">Back to plan</button>`;
   bar.querySelector("button")!.addEventListener("click", () => {
-    endPlanSession();
-    location.hash = "#plan";
+    void endPlanSession().then(() => (location.hash = "#plan"));
   });
   return bar;
 }

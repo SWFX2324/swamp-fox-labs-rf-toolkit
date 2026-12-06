@@ -1076,9 +1076,9 @@ export const planCalculator: Calculator = {
         removeMember(net, member);
         changed(true);
       } else if (b.dataset.action === "openLink" && member) {
-        if (!openNetIn("link", net.id, controlOf(net)!, member)) hint("This browser wouldn't save, so the net can't open in the Link Planner.");
+        void openNetIn("link", net.id, controlOf(net)!, member).then((ok) => ok || hint("This browser wouldn't save, so the net can't open in the Link Planner."));
       } else if (b.dataset.action === "openMesh") {
-        if (!openNetIn("mesh", net.id)) hint("This browser wouldn't save, so the net can't open in the Mesh Planner.");
+        void openNetIn("mesh", net.id).then((ok) => ok || hint("This browser wouldn't save, so the net can't open in the Mesh Planner."));
       } else if (b.dataset.action === "placeOnMap") {
         placingFor = placingFor === net.id ? "" : net.id;
         hint(placingFor ? `Tap the map to add a station to ${net.name || "this net"}.` : "");

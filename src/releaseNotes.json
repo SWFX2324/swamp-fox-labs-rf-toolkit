@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "2026.12.5.4",
+      "date": "2026-12-05",
+      "notes": {
+        "feature": [],
+        "fix": [
+          "Coverage, the relay finder, Mesh's Find a spot and COTM coverage now calculate in the background, faster, without freezing the screen. Coverage keeps the last shading until the new one is ready.",
+          "Changing the frequency or heights in Coverage no longer freezes the screen.",
+          "The app starts faster: each tool's code loads when it's opened. Everything still works offline.",
+          "Opening the map's Download panel no longer loads every saved tile into memory.",
+          "Smoother map panning on phones, and less memory used over long sessions."
+        ],
+        "security": [],
+        "dependencies": []
+      }
+    },
+    {
       "version": "2026.12.5.3",
       "date": "2026-12-05",
       "notes": {

@@ -191,11 +191,22 @@ export interface CoverageSpot {
  * transmitting; gains and cable count both ways the same).
  */
 export function coverageAt(at: LatLon, d: number, radiusM: number, detail: { radials: number; steps: number }, sample: (p: LatLon) => number, r: CotmRadios): CoverageSpot {
+  const spot = spotSamples(at, radiusM, detail, sample, r);
+  return spotMargins(d, spot.samples, coveragePathLoss(spot.samples, r.freqHz, spot.txHeightM, spot.rxHeightM, spot.model), r);
+}
+
+/** coverageAt's first half: the radials and the heights and model their path loss needs. */
+export function spotSamples(at: LatLon, radiusM: number, detail: { radials: number; steps: number }, sample: (p: LatLon) => number, r: CotmRadios) {
   const samples = sampleRadials(at, radiusM, detail.radials, detail.steps, (q) => Math.max(0, sample(q)));
   const env = r.environment;
-  const txH = env ? effectiveHeightM(env, r.vehicleHeightM) : r.vehicleHeightM;
-  const rxH = env ? effectiveHeightM(env, r.stationHeightM) : r.stationHeightM;
-  const loss = coveragePathLoss(samples, r.freqHz, txH, rxH, r.model ?? defaultModel);
+  const txHeightM = env ? effectiveHeightM(env, r.vehicleHeightM) : r.vehicleHeightM;
+  const rxHeightM = env ? effectiveHeightM(env, r.stationHeightM) : r.stationHeightM;
+  return { samples, txHeightM, rxHeightM, model: r.model ?? defaultModel };
+}
+
+/** coverageAt's second half: margins for the weaker way from the path loss. */
+export function spotMargins(d: number, samples: RadialSamples, loss: Float32Array[], r: CotmRadios): CoverageSpot {
+  const env = r.environment;
   const clutter = env ? clutterLossDb(env, r.freqHz, r.vehicleHeightM) + clutterLossDb(env, r.freqHz, r.stationHeightM) : 0;
   const weakerTx = r.vehicle.txPowerDbm <= r.station.txPowerDbm ? r.vehicle : r.station;
   const rx = weakerTx === r.vehicle ? r.station : r.vehicle;

@@ -3,6 +3,7 @@
 // best of one or more fixed stations; Coverage steps the vehicle along the route with its coverage.
 // The math is in lib/cotm.ts; terrain comes from the same tiles as Coverage.
 
+import { pathLossInBackground } from "./pathLossPool";
 import { loadErrorText } from "../lib/errors";
 import * as L from "leaflet";
 import type { Calculator } from ".";
@@ -29,7 +30,7 @@ import { escapeHtml } from "../lib/html";
 import { rfIcon } from "../ui/rfIcons";
 import { marginAt } from "../lib/coverage";
 import { cumulative, coveragePositions, pointAlong, projectOnRoute, routeLengthM, sampleRoute } from "../lib/route";
-import { type CotmRadios, type CotmStation, type CoverageSpot, type RouteStep, coverageAt, hearingRuns, hearingStations, routeLink, routeRuns, routeShares, stationSpots } from "../lib/cotm";
+import { type CotmRadios, type CotmStation, type CoverageSpot, type RouteStep, hearingRuns, hearingStations, routeLink, routeRuns, routeShares, spotMargins, spotSamples, stationSpots } from "../lib/cotm";
 import { linkLineStyle, linkQuality } from "../lib/linkLines";
 import type { EditField, Link3D, Point3D } from "../lib/scene3d";
 
@@ -855,12 +856,18 @@ export const cotmCalculator: Calculator = {
           const at = coveragePositions(state.route, cpD);
           spots = [];
           spotIndex = 0;
-          // One spot at a time, letting the page breathe between them.
+          // Every spot's path loss in the background at once; shown in order as each finishes.
+          const pending = at.map((d) => {
+            const spot = spotSamples(pointAlong(state.route, d, cum), rad, DETAIL, (p) => grid.sample(p), r);
+            return pathLossInBackground(spot.samples, r.freqHz, spot.txHeightM, spot.rxHeightM, spot.model, controller.signal).then((loss) => spotMargins(d, spot.samples, loss, r));
+          });
+          // Stopped runs reject; nothing waits on those.
+          for (const p of pending) p.catch(() => {});
           for (let i = 0; i < at.length; i++) {
             if (controller.signal.aborted) return;
             status(`Working out coverage ${i + 1} of ${at.length}…`);
-            await new Promise((res) => setTimeout(res, 0));
-            spots.push(coverageAt(pointAlong(state.route, at[i], cum), at[i], rad, DETAIL, (p) => grid.sample(p), r));
+            spots.push(await pending[i]);
+            if (controller.signal.aborted) return;
             if (i === 0) renderResults();
             else updateSlider();
           }

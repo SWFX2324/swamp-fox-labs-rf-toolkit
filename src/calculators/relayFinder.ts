@@ -3,7 +3,8 @@
 // would close both hops. See lib/relay.ts for the method.
 
 import { cssColor } from "./theme";
-import { type CoverageRadio, coveragePathLoss, marginsFromLoss, sampleRadials } from "../lib/coverage";
+import { type CoverageRadio, marginsFromLoss, sampleRadials } from "../lib/coverage";
+import { pathLossInBackground } from "./pathLossPool";
 import type { LatLon } from "../lib/geo";
 import type { ModelSettings } from "../lib/propagation";
 import { type RelaySurface, radiusToCover, relaySearchBox, relaySurface } from "../lib/relay";
@@ -56,13 +57,20 @@ export async function findRelay(inputs: RelayFinderInputs, onStatus: (text: stri
   const s2 = await sample(inputs.b, "the second site");
   if (signal.aborted) return undefined;
   onStatus("Working out where a relay would reach both sites…");
-  // Let the status paint before the heavy loop.
-  await new Promise((resolve) => setTimeout(resolve, 30));
-  const m1 = weakest(coveragePathLoss(s1, inputs.freqHz, inputs.aHeightM, inputs.relayHeightM, inputs.model), inputs.hop1);
+  // Both sites at once, in the background: the screen keeps responding.
+  let loss: Float32Array[][];
+  try {
+    loss = await Promise.all([
+      pathLossInBackground(s1, inputs.freqHz, inputs.aHeightM, inputs.relayHeightM, inputs.model, signal),
+      pathLossInBackground(s2, inputs.freqHz, inputs.bHeightM, inputs.relayHeightM, inputs.model, signal),
+    ]);
+  } catch (err) {
+    if (signal.aborted) return undefined;
+    throw err;
+  }
   if (signal.aborted) return undefined;
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  const m2 = weakest(coveragePathLoss(s2, inputs.freqHz, inputs.bHeightM, inputs.relayHeightM, inputs.model), inputs.hop2);
-  if (signal.aborted) return undefined;
+  const m1 = weakest(loss[0], inputs.hop1);
+  const m2 = weakest(loss[1], inputs.hop2);
   return relaySurface(box, SURFACE_SIZE, SURFACE_SIZE, { samples: s1, margins: m1 }, { samples: s2, margins: m2 });
 }
 

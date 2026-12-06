@@ -5,15 +5,16 @@
 
 import type { LatLon } from "../lib/geo";
 import { fetchWithRetry } from "../lib/errors";
+import { Lru } from "../lib/lru";
 import { ElevationGrid, type TileId, decodeTile, pathHeights, tileUrl, tilesForPoints, zoomForPoints } from "../lib/terrainTiles";
 
-// Decoded tiles, kept for this page load.
-const decoded = new Map<string, Float32Array>();
+// Decoded tiles, the most recently used 300 (about 77 MB): an area seen again soon is decoded once.
+const decoded = new Lru<string, Float32Array>(300);
 
 /**
  * One terrain tile's heights: downloaded, drawn onto a canvas to read its pixel
- * colors, and decoded. Kept for the rest of the page load, so each tile is
- * decoded once. Throws when the download fails.
+ * colors, and decoded. Kept among the recently used tiles, so a tile is
+ * usually decoded once. Throws when the download fails.
  */
 export async function loadTile(tile: TileId, signal?: AbortSignal): Promise<Float32Array> {
   const key = `${tile.z}/${tile.x}/${tile.y}`;

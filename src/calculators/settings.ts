@@ -16,7 +16,9 @@ import { PANE_ICONS, fitStage, moveModeBar } from "./mapFirst";
 import { settingsGuide } from "./helpText";
 import { getSettings, resetSettings, setSettings } from "./settingsStore";
 
-export const COORD_EVENT = "rf-toolkit:coord-format";
+import { COORD_EVENT } from "../lib/coords";
+
+export { COORD_EVENT };
 
 /**
  * A labeled number box with its unit. A unit of "height" shows the chosen

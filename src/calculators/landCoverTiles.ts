@@ -4,14 +4,16 @@
 
 import type { LatLon } from "../lib/geo";
 import { fetchWithRetry } from "../lib/errors";
+import { Lru } from "../lib/lru";
 import { LAND_COVER_POINT_ZOOM, LandCoverGrid, type LandCoverPoint, decodeLandCover, landCoverUrl } from "../lib/landCover";
 import { type TileId, tilesForPoints } from "../lib/terrainTiles";
 
-const decoded = new Map<string, Uint8Array>();
+// Decoded tiles, the most recently used 300 (about 20 MB).
+const decoded = new Lru<string, Uint8Array>(300);
 
 /**
  * One land cover tile's classes: downloaded, drawn onto a canvas and decoded.
- * Kept for the rest of the page load. Throws when the download fails or the
+ * Kept among the recently used tiles. Throws when the download fails or the
  * service sends something other than an image.
  */
 async function loadTile(tile: TileId, signal?: AbortSignal): Promise<Uint8Array> {

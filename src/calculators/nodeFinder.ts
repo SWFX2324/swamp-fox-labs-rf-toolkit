@@ -3,7 +3,8 @@
 // and scores each spot toward the chosen goal (see lib/nodePlacement.ts). The
 // Mesh page then checks the best spots on detailed terrain profiles.
 
-import { type CoverageRadio, coveragePathLoss, coveragePatternLoss, marginAt, marginsFromLoss, sampleRadials } from "../lib/coverage";
+import { pathLossInBackground } from "./pathLossPool";
+import { type CoverageRadio, coveragePatternLoss, marginAt, marginsFromLoss, sampleRadials } from "../lib/coverage";
 import { type LatLon, bearingDeg, distanceBetweenM } from "../lib/geo";
 import type { Beam } from "../lib/pattern";
 import type { ModelSettings } from "../lib/propagation";
@@ -54,8 +55,9 @@ const SURFACE_SIZE = 140;
  */
 export async function findNodeSpots(inputs: NodeFinderInputs, onStatus: (text: string) => void, signal: AbortSignal): Promise<NodeSurface | undefined> {
   const box = placementBox(inputs.nodes);
-  // Each node's margin to a new node at every radial point around it.
-  const grids: { samples: ReturnType<typeof sampleRadials>; margins: Float32Array[] }[] = [];
+  // Each node's margin to a new node at every radial point around it. The
+  // path loss runs in the background while the next node's terrain loads.
+  const pending: Promise<{ samples: ReturnType<typeof sampleRadials>; margins: Float32Array[] }>[] = [];
   for (const node of inputs.nodes) {
     const r = radiusToCover(node, box);
     const z = chooseZoom(node, r, 36);
@@ -64,15 +66,24 @@ export async function findNodeSpots(inputs: NodeFinderInputs, onStatus: (text: s
     if (signal.aborted) return undefined;
     // Sea-floor depths become sea level: the signal crosses the water surface.
     const samples = sampleRadials(node, r, RADIALS, STEPS, (q) => Math.max(0, grid.sample(q)));
-    onStatus(`Working out ${node.label}'s reach…`);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    const loss = coveragePathLoss(samples, inputs.freqHz, node.pathHeightM, inputs.newPathHeightM, inputs.model);
-    // A directional antenna at the node loses gain off its aim, both ways.
-    const pattern = node.beam ? coveragePatternLoss(samples, node.beam, node.pathHeightM, inputs.newPathHeightM) : undefined;
-    const ways = node.radios.map((radio) => marginsFromLoss(loss, radio, pattern));
-    grids.push({ samples, margins: ways[0].map((row, i) => row.map((v, k) => Math.min(v, ways[1][i][k]))) });
-    if (signal.aborted) return undefined;
+    pending.push(
+      pathLossInBackground(samples, inputs.freqHz, node.pathHeightM, inputs.newPathHeightM, inputs.model, signal).then((loss) => {
+        // A directional antenna at the node loses gain off its aim, both ways.
+        const pattern = node.beam ? coveragePatternLoss(samples, node.beam, node.pathHeightM, inputs.newPathHeightM) : undefined;
+        const ways = node.radios.map((radio) => marginsFromLoss(loss, radio, pattern));
+        return { samples, margins: ways[0].map((row, i) => row.map((v, k) => Math.min(v, ways[1][i][k]))) };
+      }),
+    );
   }
+  onStatus("Working out each node's reach…");
+  let grids: { samples: ReturnType<typeof sampleRadials>; margins: Float32Array[] }[];
+  try {
+    grids = await Promise.all(pending);
+  } catch (err) {
+    if (signal.aborted) return undefined;
+    throw err;
+  }
+  if (signal.aborted) return undefined;
 
   onStatus("Scoring every spot…");
   await new Promise((resolve) => setTimeout(resolve, 30));

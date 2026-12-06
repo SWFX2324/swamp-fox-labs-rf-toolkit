@@ -9,7 +9,7 @@ import { calculators } from "./calculators";
 import { renderHome } from "./calculators/home";
 import { THEME_EVENT, isDarkTheme } from "./calculators/theme";
 import { type CoordFormat, getCoordFormat, setCoordFormat } from "./lib/coords";
-import { COORD_EVENT } from "./calculators/settings";
+import { COORD_EVENT } from "./lib/coords";
 import { startSky } from "./calculators/skyTheme";
 import { startReadyFlag } from "./calculators/readyFlag";
 import { expandShareHash } from "./lib/planCompress";
@@ -64,6 +64,9 @@ const toolName = document.querySelector<HTMLElement>("#toolName")!;
  * cards when it names none (or a tool that no longer exists), and updates the
  * header and the tab title to match. Runs on load and whenever the address changes.
  */
+/** Counts page changes, so a tool that finishes loading after another was picked doesn't show. */
+let showing = 0;
+
 function show(): void {
   // A QR code's link carries the plan deflated ("#mesh?pz=…"): expand it to a
   // normal share link, which brings show() back with the plan to open.
@@ -75,26 +78,33 @@ function show(): void {
   const id = location.hash.slice(1).split("?")[0];
   // No tool named (or one that no longer exists): the home page of tool cards.
   const calc = calculators.find((c) => c.id === id || c.aliases?.includes(id));
+  const shown = ++showing;
   document.body.classList.toggle("at-home", !calc);
   toolNav.hidden = !calc;
   toolName.textContent = calc?.title ?? "";
   document.querySelector("#settingsLink")?.toggleAttribute("aria-current", calc?.id === "settings");
   document.querySelector("#aboutLink")?.toggleAttribute("aria-current", calc?.id === "about");
-  // A plan's net left open in a tool comes back into the plan before another page shows.
-  // A page that fails to open shows a card saying so, not a blank screen.
-  try {
-    settlePlanSession(calc?.id ?? "home");
-    app.replaceChildren(calc ? calc.render() : renderHome());
-    const planBar = calc && planSessionBar(calc.id);
-    if (planBar) app.prepend(planBar);
-  } catch (err) {
-    console.error(err);
-    app.replaceChildren(pageErrorCard(calc?.title ?? "The home page", err));
-  }
+  // The tool's code loads first (the old page stays up meanwhile); a page that
+  // fails to load or open shows a card saying so, not a blank screen.
+  void (async () => {
+    try {
+      // A plan's net left open in a tool comes back into the plan before another page shows.
+      await settlePlanSession(calc?.id ?? "home");
+      const tool = calc && (await calc.load());
+      if (shown !== showing) return;
+      app.replaceChildren(tool ? tool.render() : renderHome());
+      const planBar = calc && planSessionBar(calc.id);
+      if (planBar) app.prepend(planBar);
+    } catch (err) {
+      if (shown !== showing) return;
+      console.error(err);
+      app.replaceChildren(pageErrorCard(calc?.title ?? "The home page", err));
+    }
+    if (!calc) window.scrollTo(0, 0);
+    // A first visit to the home page, Link, Coverage or Mesh gets a few skippable tips.
+    maybeStartTour(calc?.id ?? "home");
+  })();
   document.title = calc ? `${calc.title} · ${APP_NAME}` : APP_NAME;
-  if (!calc) window.scrollTo(0, 0);
-  // A first visit to the home page, Link, Coverage or Mesh gets a few skippable tips.
-  maybeStartTour(calc?.id ?? "home");
 }
 
 // Coordinate display format, shared by every page with a location box.

@@ -917,8 +917,7 @@ button.armed:not(.taskbar-btn) { color: var(--critical); background: transparent
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
     display: flex; justify-content: space-around; align-items: center; gap: 12px;
     padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-    background: color-mix(in srgb, var(--card) 92%, transparent);
-    backdrop-filter: blur(8px);
+    background: color-mix(in srgb, var(--card) 96%, transparent);
     border-top: 1px solid var(--border);
     font-size: 13px;
   }
@@ -1307,7 +1306,7 @@ main:has(.map-first) { max-width: none; }
 .map-taskbar {
   position: absolute; z-index: 900; left: 50%; bottom: 22px; transform: translateX(-50%);
   display: flex; gap: 4px; padding: 5px; border-radius: 14px;
-  background: color-mix(in srgb, var(--card) 94%, transparent); backdrop-filter: blur(8px);
+  background: color-mix(in srgb, var(--card) 96%, transparent);
   border: 1px solid var(--border); box-shadow: 0 4px 16px rgb(0 0 0 / .3);
 }
 .map-taskbar > span { position: relative; display: flex; }
@@ -1371,8 +1370,7 @@ main:has(.map-first) { max-width: none; }
   .lb-shell.floating .leaflet-bottom.leaflet-right { right: 404px; }
   /* Slightly see-through, so the map shows behind the panes. */
   .lb-shell.floating .pane-card, .lb-shell.floating .lb-right .card, .lb-shell.floating .mode-bar {
-    background: color-mix(in srgb, var(--card) 92%, transparent);
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    background: color-mix(in srgb, var(--card) 96%, transparent);
   }
   /* The terrain profile gets room to draw: the pane widens while it's open. */
   .lb-shell.floating .lb-left:has(details[data-pane="terrain"][open]:not([hidden])) { width: 560px; }

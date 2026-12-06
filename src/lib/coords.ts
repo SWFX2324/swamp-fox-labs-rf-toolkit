@@ -65,3 +65,6 @@ export function setCoordFormat(format: CoordFormat): void {
 export function coordPlaceholder(format: CoordFormat = getCoordFormat()): string {
   return format === "mgrs" ? "MGRS, like 17S NU 14277 98239" : "lat, lon";
 }
+
+/** The event sent when the coordinate format changes. */
+export const COORD_EVENT = "rf-toolkit:coord-format";
