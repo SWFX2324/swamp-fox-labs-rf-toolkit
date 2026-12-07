@@ -3,6 +3,7 @@
 
 import { setAside } from "./setAside";
 import { type LatLon, formatLatLon } from "./geo";
+import type { BuildingSpan } from "./buildings";
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -16,6 +17,8 @@ export interface SavedPath {
   elevationsM: number[];
   /** Share of the profile from 1 m lidar, 0 when checked and none; missing when not checked yet. */
   lidar?: number;
+  /** Buildings the path runs through; missing when not checked yet. */
+  buildings?: BuildingSpan[];
   savedAt: string;
 }
 
@@ -23,6 +26,7 @@ export interface SavedPath {
 export interface KeptProfile {
   elevationsM: number[];
   lidar?: number;
+  buildings?: BuildingSpan[];
 }
 
 // v3 (entries may carry a lidar share): profiles sampled every 25 m from finer tiles (v2 every 90 m; v1 held Open-Meteo profiles).
@@ -69,7 +73,7 @@ export function createPathStore(storage: StorageLike) {
   const kept = (tx: LatLon, rx: LatLon): KeptProfile | undefined => {
     const key = pathKey(tx, rx);
     const found = read<SavedPath>(storage, SAVED_KEY).find((p) => pathKey(p.tx, p.rx) === key) ?? read<CacheEntry>(storage, CACHE_KEY).find((e) => e.key === key);
-    return found && { elevationsM: found.elevationsM, lidar: found.lidar };
+    return found && { elevationsM: found.elevationsM, lidar: found.lidar, buildings: found.buildings };
   };
 
   return {
@@ -87,12 +91,25 @@ export function createPathStore(storage: StorageLike) {
      */
     remember(tx: LatLon, rx: LatLon, elevationsM: number[], lidar?: number): void {
       const key = pathKey(tx, rx);
-      const rest = read<CacheEntry>(storage, CACHE_KEY).filter((e) => e.key !== key);
-      write(storage, CACHE_KEY, [{ key, elevationsM, lidar }, ...rest].slice(0, CACHE_LIMIT));
+      const all = read<CacheEntry>(storage, CACHE_KEY);
+      const old = all.find((e) => e.key === key);
+      const rest = all.filter((e) => e.key !== key);
+      // Buildings don't depend on the terrain, so they stay.
+      write(storage, CACHE_KEY, [{ key, elevationsM, lidar, buildings: old?.buildings }, ...rest].slice(0, CACHE_LIMIT));
       if (lidar === undefined) return;
       const saved = read<SavedPath>(storage, SAVED_KEY);
       if (saved.some((p) => pathKey(p.tx, p.rx) === key))
         write(storage, SAVED_KEY, saved.map((p) => (pathKey(p.tx, p.rx) === key ? { ...p, elevationsM, lidar } : p)));
+    },
+
+    /** Adds the buildings along a kept path (cached or saved), if it's kept. */
+    noteBuildings(tx: LatLon, rx: LatLon, buildings: BuildingSpan[]): void {
+      const key = pathKey(tx, rx);
+      const cache = read<CacheEntry>(storage, CACHE_KEY);
+      if (cache.some((e) => e.key === key)) write(storage, CACHE_KEY, cache.map((e) => (e.key === key ? { ...e, buildings } : e)));
+      const saved = read<SavedPath>(storage, SAVED_KEY);
+      if (saved.some((p) => pathKey(p.tx, p.rx) === key))
+        write(storage, SAVED_KEY, saved.map((p) => (pathKey(p.tx, p.rx) === key ? { ...p, buildings } : p)));
     },
 
     /** Every path the user saved, sorted by name. */

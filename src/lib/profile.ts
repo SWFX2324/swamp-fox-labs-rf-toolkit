@@ -15,12 +15,16 @@ export interface ProfileInputs {
   txHeightM: number;
   rxHeightM: number;
   k?: number;
+  /** Building heights above the ground at each point, added on top of the terrain. */
+  buildingsM?: number[];
 }
 
 export interface ProfilePoint {
   distanceM: number;
-  /** Ground elevation plus earth bulge, meters. */
+  /** Ground elevation plus earth bulge, plus any building here, meters. */
   terrainM: number;
+  /** Height of a building here above the ground, meters (0 when none). */
+  buildingM: number;
   /** Height of the antenna-to-antenna line, meters. */
   losM: number;
   /** Radius of the first Fresnel zone here, meters. */
@@ -68,13 +72,15 @@ export function analyzeProfile(i: ProfileInputs): ProfileResult {
   const points = i.elevationsM.map((elevation, idx): ProfilePoint => {
     const d1 = (i.distanceM * idx) / (n - 1);
     const d2 = i.distanceM - d1;
-    const terrain = elevation + earthBulgeM(d1, d2, k);
+    const building = i.buildingsM?.[idx] ?? 0;
+    const terrain = elevation + earthBulgeM(d1, d2, k) + building;
     const los = txTop + ((rxTop - txTop) * d1) / i.distanceM;
     const fresnel = d1 > 0 && d2 > 0 ? fresnelRadiusM(i.freqHz, d1, d2) : 0;
     const clearance = los - terrain;
     return {
       distanceM: d1,
       terrainM: terrain,
+      buildingM: building,
       losM: los,
       fresnelM: fresnel,
       clearanceM: clearance,

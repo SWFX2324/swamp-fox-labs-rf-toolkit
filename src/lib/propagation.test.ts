@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bullingtonLoss } from "./diffraction";
+import { bullingtonLoss, worstEdgeLossDb } from "./diffraction";
 import { defaultModel, groundForEnvironment, parseModel, terrainLoss, timeAvailable } from "./propagation";
 import { environments } from "./environment";
 
@@ -27,6 +27,16 @@ describe("terrainLoss", () => {
 
   it("raises an antenna on the ground to ITM's 0.5 m minimum instead of failing", () => {
     expect(terrainLoss({ ...path(flat), rxHeightM: 0 }, defaultModel).model).toBe("itm");
+  });
+
+  it("never reads below the knife-edge loss over the worst obstacle", () => {
+    // 1.7 km suburban path with one 7 m house sample poking above the line of sight.
+    const ground = Array.from({ length: 69 }, () => 1650);
+    ground[40] += 12;
+    const p = { freqHz: 900e6, distanceM: 1700, elevationsM: ground, txHeightM: 2, rxHeightM: 2 };
+    const t = terrainLoss(p, defaultModel);
+    expect(t.lossDb).toBeGreaterThanOrEqual(worstEdgeLossDb(p) - 1e-9);
+    expect(worstEdgeLossDb(p)).toBeGreaterThan(15);
   });
 
   it("predicts more loss for higher reliability and confidence", () => {

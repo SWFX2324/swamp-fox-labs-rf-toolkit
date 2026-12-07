@@ -72,6 +72,8 @@ export const linkBudgetGuide: FieldGuide = {
     txHeight: `${shared.height} Used for the radio horizon and the terrain check.`,
     environment: shared.environment,
     treeHeight: shared.treeHeight,
+    buildings:
+      "Adds the buildings the path between Site A and Site B runs through, as solid blocks on the terrain, from OpenStreetMap outlines. Most have no height mapped; those count as 7 m (23 ft). A building holding a site is left out, and so are buildings within 50 m (165 ft) of a site whose Environment is Light Vegetation, Suburban or Urban, which already counts them. Not used for relay hops. It needs a connection the first time for each path; the path keeps them for offline use.",
     extraLoss: shared.extraLoss,
     rxGain: shared.gain,
     rxHeight: shared.height,

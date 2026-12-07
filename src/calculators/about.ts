@@ -48,6 +48,11 @@ const SECTIONS: Section[] = [
         how: "The backup when Longley-Rice doesn't apply (above 20 GHz, or antennas outside its height range). It treats the terrain as one sharp ridge and works out how much signal bends over it. It can read a little kindly on paths with several ridges.",
       },
       {
+        name: "Knife-edge floor",
+        source: "ITU-R P.526-16, equation 31",
+        how: "A safety check on both models. Terrain loss never reads below the loss over the single worst obstacle treated as a sharp edge. Longley-Rice smooths the ground and can miss a building or a sharp crest close to the line. When the floor sets the loss, Link Analysis shows \"knife edge\".",
+      },
+      {
         name: "Line of sight and the Fresnel zone",
         source: "Effective earth radius (k-factor) geometry",
         how: "Checks whether the straight line between antenna tops clears the ground. Air bends radio waves slightly back toward the earth, so the earth is treated as flatter than it is (k = 4/3 normally). A link needs about 60% of the first Fresnel zone, a football-shaped space around the line, clear to behave like open air.",

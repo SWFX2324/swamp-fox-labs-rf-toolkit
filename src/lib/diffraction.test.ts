@@ -1,5 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { bullingtonLoss, knifeEdgeLossDb } from "./diffraction";
+import { bullingtonLoss, knifeEdgeLossDb, worstEdgeLossDb } from "./diffraction";
+
+describe("worstEdgeLossDb", () => {
+  const p = (elevationsM: number[]) => ({ freqHz: 300e6, distanceM: 2000, elevationsM, txHeightM: 10, rxHeightM: 10 });
+  it("is zero over flat, clear ground", () => {
+    // 30 m masts clear the Fresnel zone; 10 m ones don't quite, which costs about 1 dB.
+    expect(worstEdgeLossDb({ ...p(Array(21).fill(0)), txHeightM: 30, rxHeightM: 30 })).toBe(0);
+    expect(worstEdgeLossDb(p(Array(21).fill(0)))).toBeCloseTo(1.03, 1);
+  });
+  it("matches the knife-edge curve for one edge at the line of sight", () => {
+    // 1 m wavelength, edge at the midpoint, earth bulge on a 2 km path is under 0.1 m.
+    const e = Array(21).fill(0);
+    e[10] = 10;
+    expect(worstEdgeLossDb(p(e))).toBeCloseTo(6.03, 0);
+  });
+  it("picks the worst of several edges", () => {
+    const one = Array(21).fill(0);
+    one[5] = 15;
+    const two = [...one];
+    two[15] = 25;
+    expect(worstEdgeLossDb(p(two))).toBeGreaterThan(worstEdgeLossDb(p(one)));
+  });
+});
 import { wavelengthM } from "./fspl";
 import { earthBulgeM } from "./horizon";
 

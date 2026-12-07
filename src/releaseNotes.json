@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "2026.12.6.2",
+      "date": "2026-12-06",
+      "notes": {
+        "feature": [
+          "Link Analysis counts buildings on the path, from OpenStreetMap outlines. The profile shows them, and Environment › Buildings can turn them off. Kept with saved paths for offline use."
+        ],
+        "fix": [
+          "Terrain loss never reads below the knife-edge loss over the worst single obstacle, so a sharp crest or building can't be missed."
+        ],
+        "security": []
+      }
+    },
+    {
       "version": "2026.12.6.1",
       "date": "2026-12-06",
       "notes": {

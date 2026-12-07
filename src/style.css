@@ -894,6 +894,7 @@ button.armed:not(.taskbar-btn) { color: var(--critical-text); background: transp
 .profile-chart .axis { fill: var(--muted); font-size: 11px; }
 .profile-chart .end-label { fill: var(--text-2); font-size: 11px; font-weight: 600; }
 .profile-chart .terrain-fill { fill: color-mix(in srgb, var(--muted) 45%, var(--card-2)); stroke: var(--muted); stroke-width: 1; }
+.profile-chart .building-fill { fill: color-mix(in srgb, var(--text-2) 75%, var(--card-2)); }
 .profile-chart .zone { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
 .profile-chart .zone60 { fill: none; stroke: var(--serious); stroke-width: 1.4; stroke-dasharray: 4 3; }
 .profile-chart .los { fill: none; stroke: var(--good); stroke-width: 2; }
@@ -921,6 +922,7 @@ button.armed:not(.taskbar-btn) { color: var(--critical-text); background: transp
 .legend .zone60-key { border-color: var(--serious); }
 .legend .zone-key { background: color-mix(in srgb, var(--accent) 25%, transparent); }
 .legend .terrain-key { background: color-mix(in srgb, var(--muted) 45%, var(--card-2)); }
+.legend .building-key { background: color-mix(in srgb, var(--text-2) 75%, var(--card-2)); }
 
 /* ------------------------------------------------------------ phone summary */
 .summary-bar { display: none; }

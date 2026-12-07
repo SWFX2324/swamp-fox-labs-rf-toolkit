@@ -13,6 +13,7 @@ import { AUTO_ENVIRONMENT, type LandCoverPoint } from "../lib/landCover";
 import { landCoverAt } from "./landCoverTiles";
 import { globalK, readModel } from "./modelFields";
 import { climates, grounds } from "../lib/propagation";
+import { NEAR_SITE_M } from "../lib/buildings";
 import { tabStateToSave, tabValues } from "../lib/appSettings";
 import type { EditField } from "../lib/scene3d";
 import type { RelayFinderInputs } from "./relayFinder";
@@ -72,6 +73,7 @@ const legacyDefaults: Record<string, string> = {
   txHeightUnit: "ft",
   dist: "3",
   environment: "none",
+  buildings: "on",
   treeHeight: "",
   extraLoss: "0",
   rxGain: "3",
@@ -212,6 +214,9 @@ const template = `
           <select name="ground">${grounds.map((g) => `<option value="${g.id}">${g.name}</option>`).join("")}</select>
         </label>
         ${treeHeightFieldHtml()}
+        <label>Buildings
+          <select name="buildings" title="Buildings the path crosses, from OpenStreetMap"><option value="on">On the path</option><option value="off">Ignore</option></select>
+        </label>
         ${numberField("Extra path loss", "extraLoss", "dB", 'min="0" title="Foliage, buildings, rain, partial Fresnel blockage"')}
       </div>
       <p class="callout" data-out="geoWarn" hidden></p>
@@ -817,6 +822,10 @@ export const linkBudgetCalculator: Calculator = {
         model,
         k: inputs.k ?? STANDARD_K,
         relayHeightM: effectiveHeightM(relayEnv, relayHeightM()),
+        buildings: field("buildings").value !== "off",
+        // Near an end whose Environment charges for buildings around it, they're already counted.
+        nearTxM: txEnv.model === "diffraction" ? NEAR_SITE_M : 0,
+        nearRxM: rxEnv.model === "diffraction" ? NEAR_SITE_M : 0,
       };
       const profile = terrain.refresh(terrainParams);
       const relayAt = terrain.relay();

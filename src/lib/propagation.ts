@@ -6,8 +6,13 @@
 // The loss is given as dB beyond free space, so it slots into the budget
 // where diffraction loss used to go. It can be negative: ground reflections
 // and the climate can bring a path in a little better than free space.
+//
+// Neither model ever reads below the knife-edge loss over the worst single
+// obstacle. ITM smooths a profile into horizons and can miss a sharp edge
+// such as a building, and a false "will work" is worse than a false
+// "won't work".
 
-import { bullingtonLoss } from "./diffraction";
+import { bullingtonLoss, worstEdgeLossDb } from "./diffraction";
 import { Climate, ItmError, type ItmP2PResult, PropMode, itmP2P, lossAtPercentages } from "./itm";
 
 export interface ModelSettings {
@@ -104,10 +109,18 @@ export interface TerrainLoss {
   mode?: PropMode;
   /** ITM's full result, when it ran. */
   itm?: ItmP2PResult;
+  /** True when the knife-edge floor set the loss instead of the model. */
+  floored?: boolean;
 }
 
 /** Loss beyond free space for a profiled path. */
 export function terrainLoss(path: ProfiledPath, s: ModelSettings): TerrainLoss {
+  const t = modelLoss(path, s);
+  const floor = worstEdgeLossDb(path);
+  return floor > t.lossDb ? { ...t, lossDb: floor, floored: true } : t;
+}
+
+function modelLoss(path: ProfiledPath, s: ModelSettings): TerrainLoss {
   if (path.freqHz >= ITM_MIN_HZ && path.freqHz <= ITM_MAX_HZ && path.elevationsM.length >= 3) {
     const ground = grounds.find((g) => g.id === s.ground) ?? grounds[0];
     try {

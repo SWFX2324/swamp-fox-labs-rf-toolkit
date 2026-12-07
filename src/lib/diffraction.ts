@@ -18,6 +18,30 @@ export function knifeEdgeLossDb(nu: number): number {
   return 6.9 + 20 * Math.log10(Math.sqrt((nu - 0.1) ** 2 + 1) + nu - 0.1);
 }
 
+/**
+ * Knife-edge loss over the single worst obstacle on a profile: the point
+ * with the largest diffraction parameter, on a standard-refraction earth.
+ * A floor for the terrain loss: one sharp edge never costs less than this,
+ * and more obstacles only add loss. Zero for fewer than three samples.
+ */
+export function worstEdgeLossDb(i: { freqHz: number; distanceM: number; elevationsM: ArrayLike<number>; txHeightM: number; rxHeightM: number }): number {
+  const n = i.elevationsM.length;
+  if (n < 3 || !(i.distanceM > 0) || !(i.freqHz > 0)) return 0;
+  const d = i.distanceM / 1000;
+  const lambda = wavelengthM(i.freqHz);
+  const ce = 1 / ((STANDARD_K * EARTH_RADIUS_M) / 1000);
+  const hts = i.elevationsM[0] + i.txHeightM;
+  const hrs = i.elevationsM[n - 1] + i.rxHeightM;
+  let worst = -Infinity;
+  for (let idx = 1; idx < n - 1; idx++) {
+    const di = (d * idx) / (n - 1);
+    const h = i.elevationsM[idx] + 500 * ce * di * (d - di);
+    const nu = (h - (hts * (d - di) + hrs * di) / d) * Math.sqrt((0.002 * d) / (lambda * di * (d - di)));
+    if (nu > worst) worst = nu;
+  }
+  return knifeEdgeLossDb(worst);
+}
+
 export interface DiffractionInputs {
   freqHz: number;
   distanceM: number;

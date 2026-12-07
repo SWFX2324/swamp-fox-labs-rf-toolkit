@@ -22,6 +22,7 @@ import { RADIO_FILE, radioIconFile, radioMarker } from "./radioIcon";
 import { type ModelSettings, type TerrainLoss, terrainLoss } from "../lib/propagation";
 import { fetchPathElevations, fetchPathProfile } from "./tileElevation";
 import { fetchLidarProfile, lidarSampleCount, mayHaveLidar } from "../lib/lidar";
+import { type BuildingSpan, buildingHeights, fetchBuildingSpans } from "../lib/buildings";
 import { getSettings } from "./settingsStore";
 import { createPathStore } from "../lib/pathStore";
 import { coordPlaceholder, formatCoordinates, parseCoordinates } from "../lib/coords";
@@ -45,6 +46,11 @@ export interface TerrainParams {
   k: number;
   /** The relay's antenna height for its hops' paths, meters. */
   relayHeightM?: number;
+  /** Add the buildings the direct path crosses. */
+  buildings?: boolean;
+  /** Distance from each end where buildings are left to the Environment setting, meters. */
+  nearTxM?: number;
+  nearRxM?: number;
 }
 
 export type TerrainAnalysis = ProfileResult & { loss: TerrainLoss };
@@ -280,6 +286,8 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
   let elevations: number[] | undefined;
   /** Share of the path's terrain from 1 m lidar: 0 when checked and none, undefined when not checked. */
   let elevationsLidar: number | undefined;
+  /** Buildings the direct path runs through: undefined until checked. */
+  let pathBuildings: BuildingSpan[] | undefined;
   let loading: AbortController | undefined;
   let map: L.Map | undefined;
   let clearControl: ClearControl | undefined;
@@ -405,6 +413,7 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
     loading?.abort();
     elevations = undefined;
     elevationsLidar = undefined;
+    pathBuildings = undefined;
     if (!tx || !rx) return;
     const distance = distanceBetweenM(tx, rx);
     if (distance < 50) {
@@ -417,9 +426,11 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
     if (kept) {
       elevations = kept.elevationsM;
       elevationsLidar = kept.lidar;
+      pathBuildings = kept.buildings;
       setStatus("");
       onPathChange();
       if (kept.lidar === undefined) void addLidar(tx, rx, controller.signal);
+      if (kept.buildings === undefined) void addBuildings(tx, rx, controller.signal);
       return;
     }
     setStatus("Loading terrain…");
@@ -433,12 +444,28 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
         store.remember(tx, rx, result.heights);
         setStatus("");
         void addLidar(tx, rx, controller.signal);
+        void addBuildings(tx, rx, controller.signal);
       }
     } catch (err) {
       if (controller.signal.aborted) return;
       setStatus(`${loadErrorText(err, "this path's terrain")} The rest of the link budget still works.`, true);
     }
     onPathChange();
+  };
+
+  // Finds the buildings the path runs through. Quick, and quiet: on failure
+  // there are none on the profile and it's tried again next time.
+  const addBuildings = async (a: LatLon, b: LatLon, signal: AbortSignal) => {
+    if (!navigator.onLine) return;
+    try {
+      const spans = (await fetchBuildingSpans(a, b, signal)) ?? [];
+      if (signal.aborted) return;
+      pathBuildings = spans;
+      store.noteBuildings(a, b, spans);
+      if (spans.length) onPathChange();
+    } catch {
+      // Left unchecked.
+    }
   };
 
   // Swaps in 1 m lidar terrain where the US elevation service has it. It's slow,
@@ -810,6 +837,7 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
     setSurface(undefined);
     elevations = undefined;
     elevationsLidar = undefined;
+    pathBuildings = undefined;
     setStatus("");
     syncPins();
     onPathChange();
@@ -829,15 +857,17 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
     rx = path.rx;
     elevations = path.elevationsM;
     elevationsLidar = path.lidar;
+    pathBuildings = path.buildings;
     saveName.value = path.name;
     setStatus(`Opened "${path.name}".`);
     syncPins();
     if (map) fitPath(map);
     onPathChange();
-    if (path.lidar === undefined) {
+    if (path.lidar === undefined || path.buildings === undefined) {
       const controller = new AbortController();
       loading = controller;
-      void addLidar(path.tx, path.rx, controller.signal);
+      if (path.lidar === undefined) void addLidar(path.tx, path.rx, controller.signal);
+      if (path.buildings === undefined) void addBuildings(path.tx, path.rx, controller.signal);
     }
   };
   // Redraws the saved paths list, each with an Open button (its name) and a Delete button.
@@ -884,7 +914,7 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
       saveName.focus();
       return;
     }
-    if (!store.save({ name, tx, rx, elevationsM: elevations, lidar: elevationsLidar })) {
+    if (!store.save({ name, tx, rx, elevationsM: elevations, lidar: elevationsLidar, buildings: pathBuildings })) {
       setStatus("This browser wouldn't save the path. Storage may be full or blocked.", true);
       return;
     }
@@ -933,10 +963,10 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
       lastAntennas.has(i)
         ? "at the antenna"
         : q.clearanceM < 0
-          ? `terrain is ${h(q.clearanceM)} above the line of sight`
+          ? `${q.buildingM > 0 ? "building" : "terrain"} is ${h(q.clearanceM)} above the line of sight`
           : `${h(q.clearanceM)} clear, ${fmt(Math.max(0, q.clearanceRatio) * 100, 0)}% of the Fresnel zone`;
-    el("chart").querySelector(".chart-readout")!.textContent =
-      `${fmt(fromMeters(q.distanceM, distUnit), 2)} ${distUnit} from ${nameOf("tx")}: terrain ${h(q.terrainM)}, ${status}`;
+    const height = q.buildingM > 0 ? `terrain ${h(q.terrainM - q.buildingM)} + ${h(q.buildingM)} building` : `terrain ${h(q.terrainM)}`;
+    el("chart").querySelector(".chart-readout")!.textContent = `${fmt(fromMeters(q.distanceM, distUnit), 2)} ${distUnit} from ${nameOf("tx")}: ${height}, ${status}`;
   };
   // With a relay, the profile shows the path through it unless Direct is picked.
   // The Link budget card has the same switch; both follow this one value.
@@ -1088,15 +1118,23 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
     }
     if (el("status").textContent === hfNote) setStatus("");
 
+    const distanceM = distanceBetweenM(tx, rx);
+    const ground = elevations;
+    const buildingsM = params.buildings && pathBuildings?.length ? buildingHeights(pathBuildings, ground.length, distanceM, params.nearTxM, params.nearRxM) : undefined;
     const path = {
       freqHz: params.freqHz,
-      distanceM: distanceBetweenM(tx, rx),
-      elevationsM: elevations,
+      distanceM,
+      // The loss models see the buildings as part of the ground.
+      elevationsM: buildingsM ? ground.map((e, i) => e + buildingsM[i]) : ground,
       txHeightM: params.txHeightM,
       rxHeightM: params.rxHeightM,
     };
-    const result = analyzeProfile({ ...path, k: params.k });
-    const loss = terrainLoss(path, params.model);
+    const result = analyzeProfile({ ...path, elevationsM: ground, buildingsM, k: params.k });
+    // Longley-Rice can come out a little lower with buildings added (they change
+    // its measure of rough ground), but a building never helps: keep the higher.
+    const withBuildings = terrainLoss(path, params.model);
+    const bare = buildingsM ? terrainLoss({ ...path, elevationsM: ground }, params.model) : withBuildings;
+    const loss = withBuildings.lossDb >= bare.lossDb ? withBuildings : bare;
     // The map line follows the direct path's line of sight, whichever profile is shown.
     lineOfSight = result.status;
 
@@ -1122,7 +1160,9 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
     const d = (m: number) => `${fmt(fromMeters(m, params.distUnit), 2)} ${params.distUnit}`;
     // The tightest point: how far the ground rises into the line, or clears it.
     const tight = (w: ProfilePoint): [string, string] =>
-      w.clearanceM < 0 ? [`${h(-w.clearanceM)} blocked`, "Ground above the line of sight"] : [`${h(w.clearanceM)} clear`, `${fmt(Math.max(0, w.clearanceRatio) * 100, 0)}% of the Fresnel zone`];
+      w.clearanceM < 0
+        ? [`${h(-w.clearanceM)} blocked`, w.buildingM > 0 ? "A building above the line of sight" : "Ground above the line of sight"]
+        : [`${h(w.clearanceM)} clear`, `${fmt(Math.max(0, w.clearanceRatio) * 100, 0)}% of the Fresnel zone${w.buildingM > 0 ? ", at a building" : ""}`];
 
     let shownStatus: ProfileStatus;
     /** Three figures under the chart: label, value, a line of context. */
@@ -1152,7 +1192,7 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
       const w = result.worst;
       const [tv, ts] = tight(w);
       stats = [
-        ["Terrain loss", `${fmt(loss.lossDb, 1)} dB`, `Beyond free space (${loss.model === "itm" ? "Longley-Rice" : "Bullington"}${elevationsLidar ? (elevationsLidar >= 0.95 ? ", 1 m lidar" : `, ${Math.round(elevationsLidar * 100)}% lidar`) : ""})`],
+        ["Terrain loss", `${fmt(loss.lossDb, 1)} dB`, `Beyond free space (${loss.floored ? "knife edge" : loss.model === "itm" ? "Longley-Rice" : "Bullington"}${elevationsLidar ? (elevationsLidar >= 0.95 ? ", 1 m lidar" : `, ${Math.round(elevationsLidar * 100)}% lidar`) : ""})`],
         ["Tightest point", tv, `${d(w.distanceM)} from ${nameOf("tx")}. ${ts}`],
         ["Distance", d(path.distanceM), `Bearing ${fmt(bearingDeg(tx, rx), 0)}°, back ${fmt(bearingDeg(rx, tx), 0)}°`],
       ];
@@ -1330,7 +1370,15 @@ export function drawProfile(
   // An SVG path through a list of chart points.
   const path = (coords: [number, number][]) => coords.map(([a, b], i) => `${i ? "L" : "M"}${a.toFixed(1)},${b.toFixed(1)}`).join("");
 
-  const terrain = path([[x(0), y(min)], ...pts.map((q): [number, number] => [x(q.distanceM), y(q.terrainM)]), [x(total), y(min)]]) + "Z";
+  const terrain = path([[x(0), y(min)], ...pts.map((q): [number, number] => [x(q.distanceM), y(q.terrainM - q.buildingM)]), [x(total), y(min)]]) + "Z";
+  // Buildings: a block from the ground to the roof at each point that has one,
+  // at least 2 px wide so a single house still shows.
+  const step = pts.length > 1 ? Math.abs(x(pts[1].distanceM) - x(pts[0].distanceM)) : 0;
+  const bw = Math.max(2, step);
+  const buildings = pts
+    .filter((q) => q.buildingM > 0)
+    .map((q) => `M${(x(q.distanceM) - bw / 2).toFixed(1)},${y(q.terrainM - q.buildingM).toFixed(1)}v${(y(q.terrainM) - y(q.terrainM - q.buildingM)).toFixed(1)}h${bw.toFixed(1)}v${(y(q.terrainM - q.buildingM) - y(q.terrainM)).toFixed(1)}Z`)
+    .join("");
   // Fresnel zone, 60% line and line of sight: one of each per segment.
   const zone = segs
     .map((sp) => {
@@ -1389,6 +1437,7 @@ export function drawProfile(
       <path class="zone" d="${zone}"/>
       <path class="zone60" d="${zone60}"/>
       <path class="terrain-fill" d="${terrain}"/>
+      ${buildings ? `<path class="building-fill" d="${buildings}"/>` : ""}
       ${losLines}
       ${antennas.map(mast).join("")}
       ${hits}
@@ -1404,5 +1453,6 @@ export function drawProfile(
       <span class="key"><span class="sw zone-key"></span>First Fresnel zone</span>
       <span class="key"><span class="ln dash zone60-key"></span>60% line</span>
       <span class="key"><span class="sw terrain-key"></span>Terrain + earth curve</span>
+      ${buildings ? `<span class="key"><span class="sw building-key"></span>Buildings © OpenStreetMap</span>` : ""}
     </div>`;
 }
