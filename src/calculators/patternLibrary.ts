@@ -8,6 +8,7 @@ import { escapeHtml } from "../lib/html";
 
 import { type ImportedPattern, MAX_PATTERNS, cleanPatterns, fallbackOf, isFilePatternId, parseMsi } from "../lib/antennaFile";
 import { type Beam, beam, findPattern, patterns } from "../lib/pattern";
+import { type LibraryAntenna, libraryAntenna, libraryAntennas } from "../lib/antennaLibrary";
 import { downloadFile } from "./planBar";
 
 const STORAGE_KEY = "rf-toolkit:antenna-patterns";
@@ -50,10 +51,17 @@ function savePatterns(list: ImportedPattern[]): boolean {
   return ok;
 }
 
-/** The imported pattern with this id, if this device has it. */
-export function importedPattern(id: string | undefined): ImportedPattern | undefined {
-  return isFilePatternId(id) ? loadPatterns().find((p) => p.id === id) : undefined;
+/**
+ * The pattern with its own cuts and gain for this id: an imported file this
+ * device has, or an antenna from the library. Undefined for the simple shapes.
+ */
+export function importedPattern(id: string | undefined): ImportedPattern | LibraryAntenna | undefined {
+  return isFilePatternId(id) ? loadPatterns().find((p) => p.id === id) : libraryAntenna(id);
 }
+
+/** The library antennas as dropdown options, with their gain. */
+const libraryOptions = (label: (id: string, name: string) => string) =>
+  libraryAntennas.map((a) => ({ value: a.id, label: `${label(a.id, a.name)} (${a.gainDbi > 0 ? "+" : a.gainDbi < 0 ? "−" : ""}${Math.abs(a.gainDbi)} dBi)` }));
 
 /** A built-in shape's name for the dropdowns ("Sector, 90°"). */
 const shapeName = (id: string) => findPattern(id).name;
@@ -72,8 +80,9 @@ export function patternOptionsHtml(current?: string, label: (id: string, name: s
     isFilePatternId(current) && !imported.some((p) => p.id === current)
       ? `<option value="${current}">Pattern not on this device (${escapeHtml(shapeName(fallbackOf(current)))} used)</option>`
       : "";
+  const library = `<optgroup label="Antenna library">${libraryOptions(label).map((o) => `<option value="${o.value}">${escapeHtml(o.label)}</option>`).join("")}</optgroup>`;
   const mine = imported.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("");
-  return mine || missing ? `${builtIn}<optgroup label="Imported">${mine}${missing}</optgroup>` : builtIn;
+  return `${builtIn}${library}${mine || missing ? `<optgroup label="Imported">${mine}${missing}</optgroup>` : ""}`;
 }
 
 /** The same choices as patternOptionsHtml, as value and label pairs for the 3D view's editor. */
@@ -82,6 +91,7 @@ export function patternChoices(current?: string, label: (id: string, name: strin
   const missing = isFilePatternId(current) && !imported.some((p) => p.id === current);
   return [
     ...patterns.map((p) => ({ value: p.id, label: label(p.id, p.name) })),
+    ...libraryOptions(label),
     ...imported.map((p) => ({ value: p.id, label: p.name })),
     ...(missing ? [{ value: current, label: `Pattern not on this device (${shapeName(fallbackOf(current))} used)` }] : []),
   ];
@@ -92,6 +102,9 @@ export function refillPatternSelect(select: HTMLSelectElement, current = select.
   select.innerHTML = patternOptionsHtml(current, label);
   select.value = [...select.options].some((o) => o.value === current) ? current : "omni";
 }
+
+/** True when an antenna choice points somewhere, so it needs an aim; false for every omni. */
+export const needsAim = (id: string | undefined): boolean => findPattern(id).id !== "omni";
 
 /** The beam for a pattern choice: an imported pattern's measured cuts when this device has them. */
 export function patternBeam(id: string | undefined, gainDbi: number, azimuthDeg = 0, downtiltDeg = 0): Beam {
@@ -111,7 +124,7 @@ export function patternGain(id: string | undefined, otherwise: number): number {
  */
 export function patternWarning(id: string | undefined, who: string, freqMhz: number): string {
   if (!isFilePatternId(id)) return "";
-  const p = importedPattern(id);
+  const p = loadPatterns().find((q) => q.id === id);
   if (!p) return `${who}'s antenna pattern isn't on this device, so ${shapeName(fallbackOf(id))} stands in. Import its file under Antenna patterns.`;
   if (p.freqMhz && freqMhz > 0 && Math.abs(freqMhz - p.freqMhz) / p.freqMhz > 0.15) {
     return `${who}'s pattern was measured at ${Math.round(p.freqMhz)} MHz, far from ${Math.round(freqMhz)} MHz, so its real shape may differ.`;

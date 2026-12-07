@@ -1,7 +1,7 @@
 import { THEME_EVENT, cssColor } from "./theme";
 import { pathLossInBackground } from "./pathLossPool";
 import { loadErrorText, shortReason } from "../lib/errors";
-import { PATTERNS_EVENT, importedPattern, openPatternManager, patternBeam, patternChoices, patternGain, patternOptionsHtml, patternWarning, refillPatternSelect } from "./patternLibrary";
+import { PATTERNS_EVENT, importedPattern, needsAim, openPatternManager, patternBeam, patternChoices, patternGain, patternOptionsHtml, patternWarning, refillPatternSelect } from "./patternLibrary";
 import { escapeHtml } from "../lib/html";
 import { rfIcon } from "../ui/rfIcons";
 // Coverage Analysis: shade the area one or more sites can reach, over terrain,
@@ -630,7 +630,7 @@ export const coverageCalculator: Calculator = {
     // patterns this device lacks or that were measured far from this frequency.
     const syncPattern = () => {
       const id = field("txPattern").value;
-      form.querySelector<HTMLElement>('[data-show="txAim"]')!.hidden = id === "omni";
+      form.querySelector<HTMLElement>('[data-show="txAim"]')!.hidden = !needsAim(id);
       field("txGain").closest("label")!.hidden = !!sitePreset()?.gain || !!importedPattern(id);
       const freqMhz = toHz(num("freq"), asFrequencyUnit(field("freqUnit").value)) / 1e6;
       const notes = [patternWarning(id, siteName(), freqMhz), ...extras.map((e, i) => patternWarning(e.antenna, extraName(i), freqMhz))].filter(Boolean);
@@ -1015,7 +1015,7 @@ export const coverageCalculator: Calculator = {
           antenna.value = e.antenna;
           const aim = q<HTMLInputElement>("aim");
           aim.value = e.aim;
-          q("aimRow").hidden = e.antenna === "omni";
+          q("aimRow").hidden = !needsAim(e.antenna);
           // These fields aren't the page's own: handle them here, not in the form's listeners.
           for (const type of ["input", "change"]) row.addEventListener(type, (ev) => ev.stopPropagation());
           name.addEventListener("input", () => {
@@ -1040,7 +1040,7 @@ export const coverageCalculator: Calculator = {
           const live = (input: HTMLInputElement | HTMLSelectElement, set: (v: string) => void) =>
             input.addEventListener(input instanceof HTMLSelectElement ? "change" : "input", () => {
               set(input.value);
-              q("aimRow").hidden = e.antenna === "omni";
+              q("aimRow").hidden = !needsAim(e.antenna);
               inputsChanged();
             });
           live(height, (v) => (e.height = v));
@@ -1118,7 +1118,7 @@ export const coverageCalculator: Calculator = {
           ...(shown("power") ? [f("power", "TX power", field("powerUnit").value)] : []),
           ...(shown("txGain") ? [f("txGain", "Antenna gain", "dBi")] : []),
           { ...f("txPattern", "Antenna pattern", undefined, "select"), options: patternChoices(field("txPattern").value) },
-          ...(field("txPattern").value === "omni" ? [] : [f("txAzimuth", "Points", "° true")]),
+          ...(!needsAim(field("txPattern").value) ? [] : [f("txAzimuth", "Points", "° true")]),
           f("txHeight", "Antenna height", field("heightUnit").value),
           ...(shown("siteSens") ? [f("siteSens", "RX sensitivity", "dBm")] : []),
           ...(shown("sens") ? [f("sens", "Site B RX sensitivity", "dBm")] : []),
@@ -1132,7 +1132,7 @@ export const coverageCalculator: Calculator = {
         return [
           { key: "name", label: "Name", value: e.name, type: "text", placeholder: extraLabel(i) },
           { key: "antenna", label: "Antenna pattern", value: e.antenna, type: "select", options: patternChoices(e.antenna) },
-          ...(e.antenna === "omni" ? [] : [{ key: "aim", label: "Points", value: e.aim, unit: "° true", type: "number" as const }]),
+          ...(!needsAim(e.antenna) ? [] : [{ key: "aim", label: "Points", value: e.aim, unit: "° true", type: "number" as const }]),
           { key: "height", label: "Antenna height", value: e.height, unit: field("heightUnit").value, type: "number", placeholder: field("txHeight").value },
           { key: "location", label: "Location", value: formatCoordinates({ lat: e.lat, lon: e.lon }), type: "text" },
         ];

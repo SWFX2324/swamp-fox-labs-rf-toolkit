@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "2026.12.7.3",
+      "date": "2026-12-07",
+      "notes": {
+        "feature": [
+          "Antenna library in Coverage and Mesh: whip, dipole, collinear, discone, Yagi (3, 5 and 7 elements), log-periodic and patch, each with its own horizontal and vertical pattern and typical gain.",
+          "Add typical radios in Radio presets: generic handheld, manpack, vehicle and base radios for Coverage, and LoRa and IP mesh nodes for Mesh. Edit them to match your datasheets.",
+          "HF Planner has a Reset button. It keeps both stations."
+        ],
+        "fix": ["Aim fields show only for antennas that point somewhere."],
+        "security": []
+      }
+    },
+    {
       "version": "2026.12.7.2",
       "date": "2026-12-07",
       "notes": {

@@ -1,7 +1,7 @@
 import { escapeHtml } from "../lib/html";
 import { setAside } from "../lib/setAside";
 import { loadErrorText, shortReason } from "../lib/errors";
-import { PATTERNS_EVENT, openPatternManager, patternBeam, patternChoices, patternGain, patternOptionsHtml, patternWarning } from "./patternLibrary";
+import { PATTERNS_EVENT, needsAim, openPatternManager, patternBeam, patternChoices, patternGain, patternOptionsHtml, patternWarning } from "./patternLibrary";
 import { rfIcon } from "../ui/rfIcons";
 // Mesh Analysis: drop nodes on a map and see every node-to-node link over
 // real terrain with identical radios, plus whether the mesh holds together.
@@ -556,14 +556,14 @@ export const meshCalculator: Calculator = {
           const aim = aimBox.querySelector("input")!;
           pattern.value = n.antenna ?? "omni";
           aim.value = n.aim ?? "";
-          aimBox.hidden = pattern.value === "omni";
+          aimBox.hidden = !needsAim(pattern.value);
           for (const type of ["input", "change"]) {
             pattern.addEventListener(type, (e) => e.stopPropagation());
             aim.addEventListener(type, (e) => e.stopPropagation());
           }
           pattern.addEventListener("change", () => {
             n.antenna = pattern.value === "omni" ? undefined : pattern.value;
-            aimBox.hidden = pattern.value === "omni";
+            aimBox.hidden = !needsAim(pattern.value);
             save();
             recompute();
           });
@@ -1517,7 +1517,7 @@ export const meshCalculator: Calculator = {
           type: "select",
           options: patternChoices(n.antenna, shortPatternName),
         },
-        ...(n.antenna && n.antenna !== "omni" ? [{ key: "aim", label: "Points", value: n.aim ?? "", unit: "° true", type: "number" as const, placeholder: "0" }] : []),
+        ...(needsAim(n.antenna) ? [{ key: "aim", label: "Points", value: n.aim ?? "", unit: "° true", type: "number" as const, placeholder: "0" }] : []),
         {
           key: "preset",
           label: "Radio",

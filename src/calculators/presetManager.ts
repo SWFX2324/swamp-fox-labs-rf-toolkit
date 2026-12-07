@@ -7,6 +7,7 @@ import { rfIcon } from "../ui/rfIcons";
 // and a coverage site radio are different things to plan with.
 
 import { MAX_PRESETS, RATE_UNITS, type RadioPreset, cleanPreset, cleanPresets, newPresetId, samePreset } from "../lib/radioPresets";
+import { typicalRadios } from "../lib/radioTypes";
 import { frequencyUnits, powerUnits } from "../lib/units";
 import { downloadFile } from "./planBar";
 
@@ -63,11 +64,12 @@ const template = (scope: PresetScope) => `
     <button type="button" class="secondary" data-p="close">Close</button>
   </div>
   <div data-p="listView">
-    <p class="note top">Your own radios for ${SCOPE_NAMES[scope]}, saved on this device only. Enter the numbers from the radio's datasheet for the waveform or mode you use; the app has no built-in radios.</p>
+    <p class="note top">Your own radios for ${SCOPE_NAMES[scope]}, saved on this device only. Enter the numbers from the radio's datasheet for the waveform or mode you use, or start from the typical radios and change them to match yours.</p>
     <ul class="preset-list" data-p="list"></ul>
     <p class="note" data-p="empty">No presets yet.</p>
     <div class="preset-actions">
       <button type="button" data-p="new">New preset</button>
+      <button type="button" class="secondary" data-p="typical">Add typical radios</button>
       <button type="button" class="secondary" data-p="import">Import</button>
       <button type="button" class="secondary" data-p="export">Export all</button>
       <input type="file" accept=".json,application/json" data-p="file" hidden />
@@ -299,6 +301,32 @@ export function openPresetManager(scope: PresetScope, onPicked?: (id: string) =>
     setStatus(`Saved "${preset.name}".`);
     showList();
     onPicked?.(preset.id);
+  });
+
+  // Adds the generic radio classes for this tool, skipping any already here.
+  el("typical").addEventListener("click", () => {
+    const list = loadPresets(scope);
+    let added = 0;
+    let left = 0;
+    for (const p of typicalRadios(scope)) {
+      if (list.some((q) => q.id === p.id || samePreset(q, p))) continue;
+      if (list.length >= MAX_PRESETS) {
+        left++;
+        continue;
+      }
+      list.push(p);
+      added++;
+    }
+    if (added) savePresets(list, scope);
+    const didntFit = left ? ` ${left} didn't fit (up to ${MAX_PRESETS}).` : "";
+    setStatus(
+      added
+        ? `Added ${added} typical radio${added === 1 ? "" : "s"}. Edit them to match your radios' datasheets.${didntFit}`
+        : left
+          ? `No room for more presets (up to ${MAX_PRESETS}). Delete one first.`
+          : "The typical radios are already here.",
+    );
+    renderList();
   });
 
   el("export").addEventListener("click", () => {

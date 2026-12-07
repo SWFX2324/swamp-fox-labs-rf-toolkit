@@ -196,7 +196,7 @@ const template = (hu: string) => `
   <aside class="results lb-right">
     <div data-out="ale"></div>
     <section class="card">
-      <div class="card-head"><h2 class="with-icon">${PANE_ICONS.pattern}HF prediction</h2></div>
+      <div class="card-head"><h2 class="with-icon">${PANE_ICONS.pattern}HF prediction</h2><button type="button" class="secondary" data-action="reset">Reset</button></div>
       <p class="note" data-out="status" role="status"></p>
       <div data-out="summary"></div>
     </section>
@@ -664,6 +664,17 @@ export const hfPlannerCalculator: Calculator = {
       }
       changed();
       if (map) fitAll(map);
+    });
+    // Reset puts every field back to its default (the month to this month),
+    // keeping both stations' locations and names.
+    form.querySelector('[data-action="reset"]')!.addEventListener("click", () => {
+      for (const [k, v] of Object.entries(FIELDS)) {
+        if (k === "aName" || k === "bName") continue;
+        const value = k === "month" ? String(new Date().getMonth() + 1) : v;
+        state.fields[k] = value;
+        field(k).value = value;
+      }
+      changed();
     });
     for (const b of form.querySelectorAll<HTMLButtonElement>("[data-place]")) b.addEventListener("click", () => setPlacing(b.dataset.place as Side));
     for (const b of form.querySelectorAll<HTMLButtonElement>("[data-locate]")) {

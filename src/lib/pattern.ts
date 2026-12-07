@@ -17,6 +17,7 @@
 // two cuts, and it errs toward more loss rather than less.
 
 import { type PatternTable, fallbackOf, isFilePatternId } from "./antennaFile";
+import { libraryAntenna } from "./antennaLibrary";
 
 export type PatternId = "omni" | "sector120" | "sector90" | "sector60" | "directional";
 
@@ -39,10 +40,10 @@ export const patterns: AntennaPattern[] = [
 
 /**
  * The built-in pattern with this id, or Omni when it is missing or unknown. An
- * imported pattern's id gives the built-in shape that stands in for it.
+ * imported pattern's or library antenna's id gives the shape that stands in for it.
  */
 export function findPattern(id: string | undefined): AntennaPattern {
-  const shape = isFilePatternId(id) ? fallbackOf(id) : id;
+  const shape = isFilePatternId(id) ? fallbackOf(id) : (libraryAntenna(id)?.shape ?? id);
   return patterns.find((p) => p.id === shape) ?? patterns[0];
 }
 
