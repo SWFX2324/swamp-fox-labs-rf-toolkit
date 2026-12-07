@@ -17,6 +17,10 @@ import { maybeStartTour } from "./calculators/tour";
 import { planSessionBar, settlePlanSession } from "./calculators/planSession";
 import { catchUnhandledErrors, pageErrorCard, showNotice } from "./calculators/appNotice";
 import { watchStorageWrites } from "./calculators/storageWatch";
+import { hideSplash, startSplash } from "./calculators/splash";
+
+// The launch splash: a tap skips it; it fades once the first page shows.
+startSplash();
 
 // Errors no page handled get a notice instead of failing silently, and a save
 // the browser refuses (storage full or blocked) gets one too.
@@ -100,6 +104,7 @@ function show(): void {
       console.error(err);
       app.replaceChildren(pageErrorCard(calc?.title ?? "The home page", err));
     }
+    hideSplash();
     if (!calc) window.scrollTo(0, 0);
     // A first visit to the home page, Link, Coverage or Mesh gets a few skippable tips.
     maybeStartTour(calc?.id ?? "home");

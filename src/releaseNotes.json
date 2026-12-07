@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "2026.12.7.1",
+      "date": "2026-12-07",
+      "notes": {
+        "feature": [
+          "A brief splash screen at launch, in dark or light to match the app. It fades once the first page is ready, and a tap skips it."
+        ],
+        "fix": [],
+        "security": []
+      }
+    },
+    {
       "version": "2026.12.6.2",
       "date": "2026-12-06",
       "notes": {

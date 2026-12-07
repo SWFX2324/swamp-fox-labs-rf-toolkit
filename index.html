@@ -18,8 +18,40 @@
         if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
       } catch {}
     </script>
+    <style>
+      /* The splash: painted with the page, before any script, so a cold start
+         shows the brand instead of a blank screen. main.ts fades it out once
+         the first page is ready; the animation below hides it anyway after 3 s,
+         so it can never cover the app if a script fails. */
+      .splash {
+        position: fixed; inset: 0; z-index: 9999;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+        background: #f4f4f2; color: #0b0b0b;
+        font-family: system-ui, sans-serif;
+        transition: opacity 0.25s ease;
+        animation: splash-gone 0s 3s forwards;
+      }
+      @media (prefers-color-scheme: dark) { .splash { background: #111110; color: #f0efec; } }
+      :root[data-theme="light"] .splash { background: #f4f4f2; color: #0b0b0b; }
+      :root[data-theme="dark"] .splash { background: #111110; color: #f0efec; }
+      .splash img { width: 104px; height: 104px; margin-bottom: 10px; animation: splash-in 0.45s ease-out both; }
+      .splash-name { font-size: 22px; font-weight: 650; letter-spacing: 0.01em; animation: splash-in 0.45s 0.08s ease-out both; }
+      .splash-by { font-size: 13px; opacity: 0.62; animation: splash-in 0.45s 0.16s ease-out both; }
+      .splash.splash-out { opacity: 0; pointer-events: none; }
+      @keyframes splash-in { from { opacity: 0; transform: translateY(6px) scale(0.97); } }
+      @keyframes splash-gone { to { visibility: hidden; pointer-events: none; } }
+      @media (prefers-reduced-motion: reduce) {
+        .splash { transition: none; }
+        .splash img, .splash-name, .splash-by { animation: none; }
+      }
+    </style>
   </head>
   <body>
+    <div class="splash" id="splash" aria-hidden="true">
+      <img src="/icon-fox-192.png" width="104" height="104" alt="" />
+      <div class="splash-name">RF Toolkit</div>
+      <div class="splash-by">Swamp Fox Labs</div>
+    </div>
     <header class="topbar">
       <a class="brand" href="#" aria-label="RF Toolkit: all tools">
         <img class="brand-mark" src="/brand-fox.png" width="26" height="26" alt="" />
