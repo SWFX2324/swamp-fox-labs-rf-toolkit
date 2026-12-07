@@ -41,8 +41,8 @@ These belong with their own projects, though it helps to hear if one affects
 the toolkit:
 
 - GitHub Pages, which hosts the site
-- OpenStreetMap's tile servers, USGS The National Map, EOX and AWS Open Data
-  Terrain Tiles, which supply the map, satellite and elevation tiles
+- OpenStreetMap's tile servers, USGS The National Map, EOX, Esri and AWS Open
+  Data Terrain Tiles, which supply the map, satellite, land-cover and elevation data
 - The libraries the app is built with, such as Leaflet and mgrs
 - Your browser, or anything that needs someone who already controls your device
 
@@ -61,12 +61,19 @@ storage for this site. They're never uploaded. Clearing the site's data in your
 browser removes them. Your location is read from GPS only when you press the crosshair button.
 
 **What other services see.** Maps load tiles from `tile.openstreetmap.org`. The
-Satellite layer, only when you choose it, loads tiles from
-`tiles.maps.eox.at` and `basemap.nationalmap.gov`. The terrain features load
-elevation tiles from AWS (`s3.amazonaws.com`, the
-Terrain Tiles dataset). As with any web map, those servers see your IP address
-and which tiles your browser asks for, which reveals the area you're looking
-at. No coordinates, names or settings are sent with those requests.
+Satellite layer, only when you choose it, loads tiles from `tiles.maps.eox.at`
+and `basemap.nationalmap.gov`; the ESRI Satellite layer loads them from
+`clarity.maptiles.arcgis.com` and `server.arcgisonline.com`. The terrain features
+load elevation tiles from AWS (`s3.amazonaws.com`, the Terrain Tiles dataset), and
+the Auto environment loads land-cover tiles from `ic.imagery1.arcgis.com`. As with
+any web map, those servers see your IP address and which tiles your browser asks
+for, which reveals the area you're looking at, but not exact points.
+
+**One exception: 1 m lidar.** For a Link path in the US, the app asks the USGS
+elevation service (`elevation.nationalmap.gov`) for heights along the path. That
+request carries the path's exact points, both ends included. Turn off
+**1 m lidar (US)** in Settings to keep paths on the device; Link then uses the
+elevation tiles alone. No names or other settings are sent.
 
 **Share links and exports.** Pressing **Share link** puts that plan's settings
 and locations in the link itself, in the part after the `#`, which browsers don't
@@ -81,9 +88,12 @@ live in your browser's cache and are removed with the site's data.
 
 **Code.** Libraries are installed from npm at exact versions recorded in
 `package-lock.json` and bundled into the site at build time, so no scripts load
-from other sites at runtime. Text you type, such as node and path names, is
-inserted into the page as text, never as HTML.
+from other sites at runtime. Text you type or import, such as node and path
+names, is inserted into the page as text, never as HTML. A content security
+policy backs that up: the page runs only its own scripts and connects only to
+the services listed above.
 
 **Repository.** Every push and pull request runs the tests and a type-checked
-build. Only `main` deploys. GitHub secret scanning and push protection are on
+build. `main` deploys the live site and `dev` deploys the beta at `/beta/`;
+pull requests never deploy. The workflow's actions are pinned to exact commits. GitHub secret scanning and push protection are on
 for this repository.

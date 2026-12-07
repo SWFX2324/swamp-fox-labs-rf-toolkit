@@ -22,6 +22,7 @@ import { RADIO_FILE, radioIconFile, radioMarker } from "./radioIcon";
 import { type ModelSettings, type TerrainLoss, terrainLoss } from "../lib/propagation";
 import { fetchPathElevations, fetchPathProfile } from "./tileElevation";
 import { fetchLidarProfile, lidarSampleCount, mayHaveLidar } from "../lib/lidar";
+import { getSettings } from "./settingsStore";
 import { createPathStore } from "../lib/pathStore";
 import { coordPlaceholder, formatCoordinates, parseCoordinates } from "../lib/coords";
 import { type LatLon, bearingDeg, distanceBetweenM, formatLatLon, parseLatLon, samplePath } from "../lib/geo";
@@ -444,7 +445,7 @@ export function createTerrainCard(onPathChange: () => void, hooks: SiteHooks): T
   // so the tile profile shows first; on failure the tiles stay and it's tried
   // again next time the path opens.
   const addLidar = async (a: LatLon, b: LatLon, signal: AbortSignal) => {
-    if (!mayHaveLidar(a, b) || !navigator.onLine) return;
+    if (getSettings().lidar === "off" || !mayHaveLidar(a, b) || !navigator.onLine) return;
     const checking = "Checking for 1 m lidar terrain…";
     const clearChecking = () => {
       if (el("status").textContent === checking) setStatus("");

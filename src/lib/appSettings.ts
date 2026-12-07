@@ -42,6 +42,8 @@ export interface AppSettings {
   polarization: string;
   heightUnit: "ft" | "m";
   distanceUnit: "mi" | "km";
+  /** 1 m lidar for Link paths in the US: "on" sends the path's points to the USGS elevation service. */
+  lidar: "on" | "off";
 }
 
 export const defaultSettings: AppSettings = {
@@ -63,6 +65,7 @@ export const defaultSettings: AppSettings = {
   polarization: "vertical",
   heightUnit: "ft",
   distanceUnit: "mi",
+  lidar: "on",
 };
 
 type Rule = { min: number; max: number } | readonly string[];
@@ -87,6 +90,7 @@ const rules: Record<keyof AppSettings, Rule> = {
   polarization: ["vertical", "horizontal"],
   heightUnit: ["ft", "m"],
   distanceUnit: ["mi", "km"],
+  lidar: ["on", "off"],
 };
 
 /** Saved settings, with anything missing or out of range replaced by its default. */

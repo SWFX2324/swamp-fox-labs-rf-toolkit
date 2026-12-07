@@ -17,6 +17,33 @@ async function pipe(bytes: Uint8Array, stream: CompressionStream | Decompression
   return new Uint8Array(await new Response(out).arrayBuffer());
 }
 
+/**
+ * Inflates bytes, stopping as soon as the output passes the limit, so a small
+ * crafted link can't expand to fill memory. Undefined when it's too big.
+ */
+async function inflateUpTo(bytes: Uint8Array, limit: number): Promise<Uint8Array | undefined> {
+  const reader = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > limit) {
+      await reader.cancel();
+      return undefined;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.length;
+  }
+  return out;
+}
+
 /** True when this browser can compress (Safari 16.4 and later, Chrome, Firefox). */
 export const canCompress = () => typeof CompressionStream !== "undefined" && typeof DecompressionStream !== "undefined";
 
@@ -42,8 +69,8 @@ export async function expandShareHash(hash: string): Promise<string | undefined>
   const m = /^#([a-z]+)\?pz=([A-Za-z0-9_-]{1,30000})$/.exec(hash);
   if (!m || !canCompress()) return undefined;
   try {
-    const bytes = await pipe(fromB64Url(m[2]), new DecompressionStream("deflate-raw"));
-    if (bytes.length > maxExpanded(m[1])) return undefined;
+    const bytes = await inflateUpTo(fromB64Url(m[2]), maxExpanded(m[1]));
+    if (!bytes) return undefined;
     return `#${m[1]}?plan=${toB64Url(bytes)}`;
   } catch {
     return undefined;

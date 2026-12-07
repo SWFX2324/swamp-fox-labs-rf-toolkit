@@ -1,0 +1,9 @@
+# Weekly pull requests to update the workflow's pinned actions. Only GitHub
+# Actions: npm packages are updated by hand and checked with npm audit.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    target-branch: dev

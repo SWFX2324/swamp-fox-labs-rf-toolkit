@@ -9,11 +9,63 @@ const env = (globalThis as { process?: { env: Record<string, string | undefined>
 const base = env.BASE_PATH ?? "/swamp-fox-labs-rf-toolkit/";
 const beta = base.endsWith("/beta/");
 
+// The outside services the app talks to: map, imagery, elevation, land cover,
+// lidar and building data. A host not listed here can't be reached, so a script
+// slipped in through a crafted file or link couldn't send saved plans anywhere.
+// Add a host here when a feature starts using it.
+const DATA_HOSTS = [
+  "https://tile.openstreetmap.org",
+  "https://tiles.maps.eox.at",
+  "https://basemap.nationalmap.gov",
+  "https://clarity.maptiles.arcgis.com",
+  "https://server.arcgisonline.com",
+  "https://s3.amazonaws.com",
+  "https://ic.imagery1.arcgis.com",
+  "https://elevation.nationalmap.gov",
+  "https://tiles.openfreemap.org",
+].join(" ");
+
+/** The SHA-256 of a script's text, as a CSP source. */
+async function scriptHash(text: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  return `'sha256-${btoa(String.fromCharCode(...digest))}'`;
+}
+
 export default defineConfig({
   base,
   // The 3D view is one large chunk (MapLibre), loaded only when opened.
   build: { chunkSizeWarningLimit: 1200 },
   plugins: [
+    // A content security policy in the built page (not the dev server, whose
+    // live reload needs more): only the app's own scripts run, by hash for the
+    // small inline ones, and it connects only to DATA_HOSTS. GitHub Pages can't
+    // send headers, so it goes in a meta tag.
+    {
+      name: "content-security-policy",
+      apply: "build",
+      transformIndexHtml: {
+        order: "post",
+        async handler(html) {
+          // Inline scripts with text; an empty one runs nothing, so needs no hash.
+          const inline = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).filter((text) => text.trim());
+          const hashes = (await Promise.all(inline.map(scriptHash))).join(" ");
+          const policy = [
+            "default-src 'self'",
+            `script-src 'self' ${hashes} 'wasm-unsafe-eval'`,
+            "style-src 'self' 'unsafe-inline'",
+            `img-src 'self' data: blob: ${DATA_HOSTS}`,
+            `connect-src 'self' ${DATA_HOSTS}`,
+            "worker-src 'self' blob:",
+            "font-src 'self' data:",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+          ].join("; ");
+          return html.replace("<head>", `<head>
+    <meta http-equiv="Content-Security-Policy" content="${policy}" />`);
+        },
+      },
+    },
     // Publishes the release notes beside the app, so a page still running an
     // older version can fetch the new version's notes when it offers the update.
     {

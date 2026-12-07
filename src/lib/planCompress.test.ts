@@ -59,3 +59,15 @@ describe("a full mesh plan in one QR code", () => {
     expect(jsQR(data, size, size)?.data).toBe(url);
   });
 });
+
+describe("expandShareHash size limit", () => {
+  it("refuses a link that expands past the limit, and keeps one under it", async () => {
+    const pack = async (n: number) => {
+      const plan = btoa("a".repeat(n)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      const url = await compactShareUrl(`https://x.test/#mesh?plan=${plan}`);
+      return url.slice(url.indexOf("#"));
+    };
+    expect(await expandShareHash(await pack(1_000_000))).toBeUndefined();
+    expect(await expandShareHash(await pack(3000))).toMatch(/^#mesh\?plan=/);
+  });
+});

@@ -281,6 +281,8 @@ export const settingsGuide: FieldGuide = {
     climate: modelHelp.climate,
     ground: modelHelp.ground,
     polarization: modelHelp.polarization,
+    lidar:
+      "Finer terrain for Link paths in the US, from the USGS elevation service. On sends the path's exact points, both ends included, to that service. Off keeps the path on the device and uses the map's terrain tiles, which only show the general area.",
     heightUnit: "Feet or meters for antenna and tree heights on the planning tabs.",
     distanceUnit: "Miles or kilometers for distances and coverage radius on the planning tabs.",
     coordFormat: "How locations are shown and typed: decimal latitude/longitude, or MGRS. The Lat/Lon / MGRS switch in the top bar changes the same setting.",

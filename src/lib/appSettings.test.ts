@@ -94,3 +94,11 @@ describe("tab fields follow Settings unless changed", () => {
     expect(tabValues(null, defaults)).toEqual(defaults);
   });
 });
+
+describe("lidar setting", () => {
+  it("defaults to on and accepts only on or off", () => {
+    expect(parseSettings({}).lidar).toBe("on");
+    expect(parseSettings({ lidar: "off" }).lidar).toBe("off");
+    expect(parseSettings({ lidar: "maybe" }).lidar).toBe("on");
+  });
+});

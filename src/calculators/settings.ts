@@ -97,6 +97,9 @@ const template = `
         <label>Polarization
           <select name="polarization"><option value="vertical">Vertical</option><option value="horizontal">Horizontal</option></select>
         </label>
+        <label>1 m lidar (US)
+          <select name="lidar"><option value="on">On</option><option value="off">Off</option></select>
+        </label>
       </div>
     </section>
 
@@ -155,7 +158,7 @@ export const settingsCalculator: Calculator = {
       for (const key of ["reliability", "confidence", "fadeMarginDb", "antennaGainDbi", "cableLossDb", "connectorLossDb", "connectorsPerEnd", "sensitivityDerateDb"] as const) {
         field(key).value = fieldNumber(s[key]);
       }
-      for (const key of ["kFactor", "environment", "fallbackEnvironment", "climate", "ground", "polarization", "heightUnit", "distanceUnit"] as const) {
+      for (const key of ["kFactor", "environment", "fallbackEnvironment", "climate", "ground", "polarization", "heightUnit", "distanceUnit", "lidar"] as const) {
         field(key).value = s[key];
       }
       field("defaultHeight").value = inUnit(s.defaultHeightM, s.heightUnit);
@@ -239,6 +242,7 @@ export const settingsCalculator: Calculator = {
         polarization: field("polarization").value,
         heightUnit: unit,
         distanceUnit: field("distanceUnit").value as AppSettings["distanceUnit"],
+        lidar: field("lidar").value === "off" ? "off" : "on",
       };
     };
 

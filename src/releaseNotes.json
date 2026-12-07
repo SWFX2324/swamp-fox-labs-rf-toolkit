@@ -1,6 +1,23 @@
 {
   "releases": [
     {
+      "version": "2026.12.6.1",
+      "date": "2026-12-06",
+      "notes": {
+        "feature": [
+          "Settings › Propagation has a 1 m lidar (US) switch. On sends a Link path's exact points to the USGS elevation service; Off keeps paths on the device and uses terrain tiles."
+        ],
+        "fix": [],
+        "security": [
+          "The site only runs its own scripts and only connects to the map and data services it uses.",
+          "A crafted compressed share link can no longer expand to fill memory.",
+          "The deploy workflow's actions are pinned to exact versions.",
+          "The privacy notes in SECURITY.md list every outside service, including lidar."
+        ],
+        "dependencies": ["Updated a build-only package flagged by npm audit."]
+      }
+    },
+    {
       "version": "2026.12.5.7",
       "date": "2026-12-05",
       "notes": {
